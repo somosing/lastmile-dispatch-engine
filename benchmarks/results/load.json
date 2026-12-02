@@ -1,0 +1,209 @@
+{
+  "scope": "synthetic local workload, polling-inclusive completion latency",
+  "batches": 30,
+  "clients": 12,
+  "orders_per_batch": 30,
+  "search_budget_ms": 500,
+  "successes": 30,
+  "elapsed_seconds": 8.895,
+  "completed_batches_per_second": 3.373,
+  "concurrent_same_key_requests": 12,
+  "same_key_unique_batches": 1,
+  "submission": {
+    "p50_ms": 41.778,
+    "p95_ms": 91.619,
+    "p99_ms": 97.137
+  },
+  "completion": {
+    "p50_ms": 3119.088,
+    "p95_ms": 3699.074,
+    "p99_ms": 4125.296
+  },
+  "solver": {
+    "p50_ms": 504.797,
+    "p95_ms": 509.236,
+    "p99_ms": 618.157
+  },
+  "samples": [
+    {
+      "id": "4028d4ad-7076-4a40-a054-268ab629e1d5",
+      "submit_ms": 97.1371750056278,
+      "completion_ms": 3699.073508993024,
+      "solver_ms": 505.027
+    },
+    {
+      "id": "b6a3fd59-d68a-4382-827c-7231fdf780e5",
+      "submit_ms": 55.51189498510212,
+      "completion_ms": 956.2402679875959,
+      "solver_ms": 505.872
+    },
+    {
+      "id": "3a663280-03bb-4985-a0fa-a614f885d7fc",
+      "submit_ms": 55.12853499385528,
+      "completion_ms": 1482.3650869948324,
+      "solver_ms": 507.112
+    },
+    {
+      "id": "11c363d5-48cd-4974-97a3-fedbfd876535",
+      "submit_ms": 83.60563201131299,
+      "completion_ms": 3613.758291990962,
+      "solver_ms": 505.811
+    },
+    {
+      "id": "a8244f18-17e8-4cae-89f6-2868f62aade8",
+      "submit_ms": 57.09345999639481,
+      "completion_ms": 1997.6281319977716,
+      "solver_ms": 504.797
+    },
+    {
+      "id": "ef3aad29-82f9-4386-a4a5-900d678e87db",
+      "submit_ms": 72.62498699128628,
+      "completion_ms": 1999.5847459940705,
+      "solver_ms": 506.493
+    },
+    {
+      "id": "2905a7f6-9d47-4d15-bac2-e7f2a84b57a5",
+      "submit_ms": 52.19714099075645,
+      "completion_ms": 1482.8836619853973,
+      "solver_ms": 618.157
+    },
+    {
+      "id": "093ab686-97c2-4eb2-8f53-22c5b32e3dc2",
+      "submit_ms": 77.53862699610181,
+      "completion_ms": 2566.0360690089874,
+      "solver_ms": 504.604
+    },
+    {
+      "id": "a3412367-1613-4913-aa14-a478b6ffa207",
+      "submit_ms": 91.61919401958585,
+      "completion_ms": 3156.7727329966146,
+      "solver_ms": 504.679
+    },
+    {
+      "id": "13a23742-d50a-4d4f-af87-72484b18ea1c",
+      "submit_ms": 76.36975700734183,
+      "completion_ms": 2593.009614996845,
+      "solver_ms": 504.635
+    },
+    {
+      "id": "66b4ab8b-39f2-4ce9-8353-3628fa91fde8",
+      "submit_ms": 90.61906198621728,
+      "completion_ms": 4125.296401995001,
+      "solver_ms": 505.654
+    },
+    {
+      "id": "f902181a-adb7-4bfb-b216-18bfd788d29c",
+      "submit_ms": 90.31587900244631,
+      "completion_ms": 3162.880594987655,
+      "solver_ms": 504.678
+    },
+    {
+      "id": "d4e0de52-8888-487a-8ff5-94d90d1fbdd5",
+      "submit_ms": 30.352625995874405,
+      "completion_ms": 3268.9262829953805,
+      "solver_ms": 504.572
+    },
+    {
+      "id": "7adab3ef-6613-4e2b-8a43-e2887894fc52",
+      "submit_ms": 44.34945300454274,
+      "completion_ms": 3279.2064860113896,
+      "solver_ms": 505.182
+    },
+    {
+      "id": "140fd4ef-f1ef-435d-8a11-f640ba55060c",
+      "submit_ms": 41.77802198682912,
+      "completion_ms": 3272.613711975282,
+      "solver_ms": 504.827
+    },
+    {
+      "id": "acd79cca-a4f5-4037-8c43-276accd2fcfb",
+      "submit_ms": 13.476017978973687,
+      "completion_ms": 3131.798403977882,
+      "solver_ms": 504.616
+    },
+    {
+      "id": "5f5d0ee2-870f-4833-8d2c-303a870b0e5d",
+      "submit_ms": 14.053118997253478,
+      "completion_ms": 3132.295816001715,
+      "solver_ms": 504.207
+    },
+    {
+      "id": "ac429571-af9d-4d63-a7bf-41924ac6909e",
+      "submit_ms": 14.967904979130253,
+      "completion_ms": 3216.934964992106,
+      "solver_ms": 504.649
+    },
+    {
+      "id": "a238b5bf-4fde-460a-b5d9-3b4d421dd397",
+      "submit_ms": 6.721911020576954,
+      "completion_ms": 3190.5466919997707,
+      "solver_ms": 505.534
+    },
+    {
+      "id": "824a42bf-03d7-4f98-9e81-079ebe3d1b63",
+      "submit_ms": 14.44765500491485,
+      "completion_ms": 3017.985485988902,
+      "solver_ms": 504.136
+    },
+    {
+      "id": "9a7be70e-f6f3-454a-a4c4-aafc7d492142",
+      "submit_ms": 10.28844399843365,
+      "completion_ms": 3007.1589119907003,
+      "solver_ms": 504.5
+    },
+    {
+      "id": "2984fa6d-adff-4a89-b5fe-2be4933cdcd1",
+      "submit_ms": 13.923214020906016,
+      "completion_ms": 3123.300281004049,
+      "solver_ms": 504.581
+    },
+    {
+      "id": "16d62ddd-75a3-4461-affc-2e7d9a5868e3",
+      "submit_ms": 10.788860003231093,
+      "completion_ms": 3009.2719010135625,
+      "solver_ms": 507.11
+    },
+    {
+      "id": "e691e5be-7038-426b-b204-7f617beaa780",
+      "submit_ms": 8.04848302504979,
+      "completion_ms": 3119.0884090028703,
+      "solver_ms": 507.072
+    },
+    {
+      "id": "7f100a3e-9252-4da7-91f9-5954adde5e4f",
+      "submit_ms": 12.259865005034953,
+      "completion_ms": 3117.7126690163277,
+      "solver_ms": 509.236
+    },
+    {
+      "id": "b3254033-f18b-4100-9bac-94430b7c4b2e",
+      "submit_ms": 58.64778600516729,
+      "completion_ms": 2986.2772339838557,
+      "solver_ms": 506.244
+    },
+    {
+      "id": "f12aeb10-ffae-4026-bcec-c56df20327cc",
+      "submit_ms": 48.827909980900586,
+      "completion_ms": 2981.529677985236,
+      "solver_ms": 506.299
+    },
+    {
+      "id": "109ebd6d-7c0d-4cde-b081-f9fd62e3eecb",
+      "submit_ms": 13.577917008660734,
+      "completion_ms": 3136.309826018987,
+      "solver_ms": 504.481
+    },
+    {
+      "id": "718dadeb-86bf-45dc-a69d-16556895307e",
+      "submit_ms": 9.65281599201262,
+      "completion_ms": 3134.955944988178,
+      "solver_ms": 504.537
+    },
+    {
+      "id": "fb72b36f-4fc9-4114-9ec4-4ad8829b26f3",
+      "submit_ms": 15.329825022490695,
+      "completion_ms": 3104.7941270226147,
+      "solver_ms": 504.095
+    }
+  ]
+}

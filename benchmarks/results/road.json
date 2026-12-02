@@ -1,0 +1,14 @@
+{
+  "distance_m": 59405,
+  "late_seconds": 0,
+  "objective": 59405,
+  "sla_ratio": 1.0,
+  "solver_used": "ortools",
+  "wall_ms": 2115.869,
+  "dropped_count": 0,
+  "matrix_ms": 99.711,
+  "routing": "osrm",
+  "strategy": "adaptive",
+  "batch_id": "9bddcce3-ea7f-45b3-996f-08212f197dc3",
+  "osm_pbf_sha256": "032a635e43225d284504a40d914e142afbf4d7f26802421a6662c00e8b1b86ae"
+}

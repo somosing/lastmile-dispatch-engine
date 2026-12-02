@@ -1,0 +1,10 @@
+{
+  "batch_id": "1113b7f2-60d0-4773-b4d3-e9db2c9e0c69",
+  "trace_id": "2ac118597c3bdac37a5cc8bbdfcd39d2",
+  "services": [
+    "dispatch-api",
+    "dispatch-relay",
+    "dispatch-worker"
+  ],
+  "span_count": 9
+}

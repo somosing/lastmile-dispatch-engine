@@ -43,7 +43,15 @@
           "expr": "dispatch_mean_sla_ratio",
           "refId": "A"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      }
     },
     {
       "id": 3,
@@ -85,7 +93,13 @@
           "expr": "dispatch_mean_solver_duration_seconds",
           "refId": "A"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
     },
     {
       "id": 5,
@@ -103,7 +117,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(dispatch_http_requests_total[1m]))",
+          "expr": "sum(rate(dispatch_http_requests_total{route!~\"/metrics|/health/.*\"}[1m]))",
           "refId": "A"
         }
       ]
@@ -124,7 +138,61 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95,sum by (le)(rate(dispatch_http_duration_seconds_bucket[1m])))",
+          "expr": "histogram_quantile(0.95,sum by (le)(rate(dispatch_http_duration_seconds_bucket{route!~\"/metrics|/health/.*\"}[1m])))",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "title": "Historical solver p95 (persisted)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95,dispatch_solver_duration_seconds_bucket)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "title": "HTTP 5xx rate",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(dispatch_http_requests_total{status=~\"5..\"}[1m])) or vector(0)",
           "refId": "A"
         }
       ]

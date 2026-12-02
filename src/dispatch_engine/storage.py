@@ -13,6 +13,7 @@ class Batch(Base):
     key: Mapped[str]=mapped_column(String(128),unique=True,nullable=False)
     fingerprint: Mapped[str]=mapped_column(String(64),nullable=False)
     correlation_id: Mapped[str]=mapped_column(String(64),nullable=False)
+    traceparent: Mapped[str|None]=mapped_column(String(128),nullable=True)
     status: Mapped[str]=mapped_column(String(16),nullable=False,default='QUEUED')
     payload: Mapped[dict]=mapped_column(JSON,nullable=False)
     result: Mapped[dict|None]=mapped_column(JSON,nullable=True)

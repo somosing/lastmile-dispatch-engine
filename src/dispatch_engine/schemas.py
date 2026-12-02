@@ -25,6 +25,7 @@ class BatchInput(StrictModel):
     depot: Annotated[list[float], Field(min_length=2,max_length=2)]
     orders: Annotated[list[OrderInput],Field(min_length=1,max_length=1000)]
     vehicles: Annotated[list[VehicleInput],Field(min_length=1,max_length=200)]
+    routing: Literal['approximate','osrm'] = 'approximate'
     strategy: Literal['greedy','ortools','adaptive'] = 'adaptive'
     budget_ms: int = Field(default=2000,ge=1,le=30000)
     speed_kmh: float = Field(default=25,gt=0,le=150)
@@ -38,6 +39,8 @@ class BatchInput(StrictModel):
     @model_validator(mode='after')
     def validate_problem(self):
         p=self.problem()
+        if self.routing == 'osrm' and len(self.orders) > 99:
+            raise ValueError('OSRM mode supports up to 99 orders per batch')
         for o in p.orders:
             if not any(o.grams<=v.grams and o.crates<=v.crates for v in p.vehicles):
                 raise ValueError(f'order {o.id} cannot fit any vehicle')

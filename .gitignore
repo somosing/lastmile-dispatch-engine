@@ -6,20 +6,10 @@ benchmark.jsonl
 
 .tools/
 benchmark*.jsonl
-
-# Local development environment
-.tools/
-.venv/
 .env
-
-# Python cache
-__pycache__/
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
-*.pyc
-
-# Temporary files
 *.log
 .coverage
 htmlcov/
+.ruff_cache/
+.mypy_cache/
+data/osrm/

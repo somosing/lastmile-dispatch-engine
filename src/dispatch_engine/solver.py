@@ -1,3 +1,4 @@
+from dataclasses import replace
 from .domain import Problem, Result, Route, Stop, evaluate, matrices
 
 
@@ -17,7 +18,7 @@ def greedy(p: Problem) -> Result:
             stops.append(Stop(o.id,arrival)); remaining.remove(i)
             grams+=o.grams; crates+=o.crates; prev=i; clock=arrival+o.service
         routes.append(Route(v.id,tuple(stops)))
-    return evaluate(p,tuple(routes),tuple(p.orders[i-1].id for i in sorted(remaining)))
+    return replace(evaluate(p,tuple(routes),tuple(p.orders[i-1].id for i in sorted(remaining))), solver_used="greedy")
 
 
 def optimize(p: Problem, budget_ms: int=2000) -> Result:
@@ -61,11 +62,12 @@ def optimize(p: Problem, budget_ms: int=2000) -> Result:
                 stops.append(Stop(o.id,solution.Value(dim.CumulVar(idx))))
             idx=solution.Value(model.NextVar(idx))
         routes.append(Route(v.id,tuple(stops)))
-    return evaluate(p,tuple(routes),tuple(o.id for o in p.orders if o.id not in assigned))
+    return replace(evaluate(p,tuple(routes),tuple(o.id for o in p.orders if o.id not in assigned)), solver_used="ortools")
 
 
 def adaptive(p: Problem, budget_ms: int=2000) -> Result:
     """Return the best independently validated candidate under the shared objective."""
+    if not 1<=budget_ms<=60000: raise ValueError("invalid budget")
     baseline = greedy(p)
     try:
         candidate = optimize(p, budget_ms)

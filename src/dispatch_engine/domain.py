@@ -1,6 +1,7 @@
 """Integer units: metres, seconds, grams and whole crates."""
 from dataclasses import dataclass
-from math import asin, cos, radians, sin, sqrt
+from functools import cached_property
+from math import asin, cos, radians, sin, sqrt, isfinite
 
 @dataclass(frozen=True)
 class Order:
@@ -29,10 +30,21 @@ class Problem:
     road_factor: float = 1.35
     late_cost: int = 10
     drop_cost: int = 100000
+    travel_matrix: tuple | None = None
+
+    @cached_property
+    def matrix(self):
+        return self.travel_matrix if self.travel_matrix is not None else _approximate_matrices(self)
 
     def __post_init__(self):
-        if not self.vehicles or self.speed_kmh <= 0 or self.road_factor < 1:
+        if not self.vehicles or not isfinite(self.speed_kmh) or not isfinite(self.road_factor) or self.speed_kmh <= 0 or self.road_factor < 1:
             raise ValueError('invalid fleet or travel model')
+        if self.travel_matrix is not None:
+            n=len(self.orders)+1
+            if len(self.travel_matrix)!=2 or any(len(m)!=n or any(len(row)!=n for row in m) for m in self.travel_matrix):
+                raise ValueError('invalid matrix shape')
+            if any(type(x) is not int or x<0 for m in self.travel_matrix for row in m for x in row) or any(m[i][i]!=0 for m in self.travel_matrix for i in range(n)):
+                raise ValueError('invalid matrix values')
         if self.late_cost < 0 or self.drop_cost <= 0:
             raise ValueError('invalid penalties')
         if len({o.id for o in self.orders}) != len(self.orders) or len({v.id for v in self.vehicles}) != len(self.vehicles):
@@ -65,9 +77,14 @@ class Result:
     late_seconds: int
     objective: int
     sla_ratio: float
+    solver_used: str = "unknown"
 
 
 def matrices(p: Problem):
+    return p.matrix
+
+
+def _approximate_matrices(p: Problem):
     points = [p.depot, *((o.lat,o.lon) for o in p.orders)]
     def distance(a,b):
         x,y = map(radians,a); u,v = map(radians,b)
@@ -75,7 +92,7 @@ def matrices(p: Problem):
         return round(12742000 * asin(sqrt(min(1,h))) * p.road_factor)
     d = [[distance(a,b) for b in points] for a in points]
     t = [[round(m*3.6/p.speed_kmh) for m in row] for row in d]
-    return d,t
+    return tuple(map(tuple,d)),tuple(map(tuple,t))
 
 
 def evaluate(p: Problem, routes: tuple[Route,...], dropped: tuple[str,...]) -> Result:

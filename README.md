@@ -1,28 +1,108 @@
-# LastMile Dispatch Engine — optimization foundation
+# LastMile Dispatch Engine
 
-Work in progress, not a production release. The current component models single-depot delivery batches with heterogeneous vehicle capacities, hard earliest service times and shift limits, soft arrival deadlines, indivisible orders and drop penalties. Distance is a Haversine-based approximation, not a road network. Units are integer metres, seconds, grams and crates. SLA is the fraction of all submitted orders served on time (drops count as missed). The objective is metres + weighted late seconds + weighted dropped orders. Both solvers share an independent route feasibility and KPI evaluator.
+A production-oriented, event-driven Python service for last-mile grocery and beverage delivery planning. It turns a capacitated vehicle-routing model into a durable asynchronous API with optimization benchmarking, route visualization and operational telemetry. Independent portfolio project; no affiliation with or use of proprietary flaschenpost data.
 
-## Run
+**Release candidate v0.3.0:** v0.2.0 was verified on the developer's Ubuntu laptop (7/7 automated tests, 11 completed smoke-test batches including ten concurrent clients, successful idempotency/conflict tests, healthy PostgreSQL/Redis/API/Grafana and Prometheus scraping). This candidate adds road routing, tracing, acceptance tests and a browser dashboard. New infrastructure, tests and benchmark results must be verified before tagging it as a stable release.
 
-```sh
-uv sync
+## Measured optimization results
+
+Historical v0.1/0.2 experiment: 100 paired synthetic Cologne-area scenarios, 20 seeds each, 20–500 orders, 17,400 submitted orders per strategy, two-second OR-Tools search limit. Actual measurements, not live delivery performance.
+
+| Metric | Greedy | OR-Tools GLS |
+|---|---:|---:|
+| Aggregate fleet distance | 25,241.53 km | 19,669.89 km |
+| Aggregate objective | 55,618,436 | 29,700,203 |
+| Mean scenario SLA | 84.24% | 96.33% |
+| Order-weighted SLA | 91.40% | 92.72% |
+| Dropped orders | 0 | 0 |
+
+22.1% lower aggregate distance and 46.6% lower objective versus greedy. At 500 orders GLS had worse SLA and worse objective in 13/20 scenarios. Adaptive selection addresses objective regressions by retaining a validated greedy candidate. It does **not** guarantee higher SLA or globally optimal routes. See [historical report](benchmarks/benchmark_report.md), [raw measurements](benchmarks/results/phase1-full.jsonl), and [model/evaluation protocol](docs/mathematical_model.md). No adaptive performance result is claimed until measured.
+
+## Quickstart
+
+Prerequisites: Docker Engine + Compose v2, Python 3.12 and uv. All exposed service ports bind to localhost. Run the lock-generation step after upgrading from v0.2.0; commit the refreshed lockfile before publishing. The repository's local Docker build uses the lockfile.
+
+```bash
+uv sync --python 3.12
 uv run pytest -q
-uv run python benchmarks/run.py --seeds 20 > benchmark.jsonl
+docker compose up -d --build
+uv run python scripts/smoke.py
 ```
 
-The OR-Tools budget bounds its search, not matrix construction or result validation. No fallback is silently attributed to OR-Tools. The greedy strategy and independent checker passed three local tests; OR-Tools could not be installed in the offline build environment and remains unverified. Benchmark results are not claimed. The seeded scenarios are synthetic, not company data.
+| Interface | Address |
+|---|---|
+| Dispatch control room | http://127.0.0.1:8000/ |
+| OpenAPI / Swagger | http://127.0.0.1:8000/docs |
+| Prometheus | http://127.0.0.1:9090 |
+| Grafana | http://127.0.0.1:3001 |
+| Jaeger | http://127.0.0.1:16686 |
 
-## Remaining release gates
+Open the control room, generate a scenario, submit it, inspect batch status, KPIs, route-stop map, assignments, and download GeoJSON. No hardcoded results. Grafana is pre-provisioned; Jaeger receives explicit API, relay and worker spans. The route map connects stops geographically (not street polylines). All input data in the demonstration is synthetic.
 
-- Verify OR-Tools and add independent edge-case and property tests.
-- Build FastAPI, PostgreSQL migrations, transactional outbox, broker and recoverable workers.
-- Validate real infrastructure integration, duplicate delivery, concurrency and worker loss.
-- Build deployment, monitoring, tracing and operational dashboard; integrate road-network routing.
-- Run paired solver benchmarks, load tests and document measured results.
+## API example
 
-## v0.2.0 distributed service (implementation pending runtime verification)
+```bash
+curl -fsS http://127.0.0.1:8000/v1/dispatch/batches \
+  -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: demo-$(date +%s)" \
+  -d '{"depot":[50.94,6.96],"orders":[{"id":"a","lat":50.941,"lon":6.961,"grams":10000,"crates":2}],"vehicles":[{"id":"van-1","grams":600000,"crates":60}],"strategy":"adaptive","routing":"approximate","budget_ms":1000}'
+```
 
-Run `docker compose up -d --build` and then `uv run python scripts/smoke.py`.
-API docs: http://localhost:8000/docs; Prometheus: http://localhost:9090; Grafana: http://localhost:3000 (local default login admin/admin). Do not expose this unauthenticated development stack publicly.
+Response is HTTP 202 after durable commit. Poll `GET /v1/dispatch/batches/{id}`; `COMPLETED` exposes `/routes` and `/kpis`. Same key + same validated payload returns the existing UUID; same key + changed payload returns 409. `/health/ready` indicates that new submissions can be durably stored; Redis/worker health is monitored separately.
 
-The API persists a job-intent row transactionally. A relay republishes queued jobs until claimed. Workers lock rows, assign a lease and fencing token, and commit results only if the token still matches. Expired leases are recovered; three attempts maximum. This provides at-least-once delivery with fenced result writes, not exactly-once computation. Payloads/results are JSON snapshots rather than normalized order/route tables. The relay publishes while holding a row lock; broker downtime may delay polling but does not lose committed jobs. Fixed lease exceeds task hard timeout; no heartbeat. Metrics aggregate persisted results on scrape; a production deployment should use incremental aggregates for large histories. API readiness checks the durable submission database, not broker availability. Haversine-based travel estimates remain synthetic; OSRM, distributed tracing, authentication and route map UI are not implemented. Adaptive uses greedy fallback and shared objective; its total runtime exceeds the OR-Tools search budget. See benchmarks/benchmark_report.md for measured phase-1 results.
+## Architecture
+
+```mermaid
+flowchart LR
+    Client --> API[FastAPI]
+    API --> DB[(PostgreSQL)]
+    Relay[Durable job relay] --> DB
+    Relay --> Redis[(Redis)]
+    Redis --> Worker[Celery prefork workers]
+    Worker --> DB
+    Worker --> Solver[Greedy / OR-Tools / Adaptive]
+    Worker --> OSRM[Optional local OSRM]
+    API --> Prom[Prometheus]
+    Prom --> Grafana
+    API --> Jaeger
+    Relay --> Jaeger
+    Worker --> Jaeger
+```
+
+- Integer units; dual vehicle capacity, hard earliest service and shift end, soft deadlines, service duration and indivisible order/drop constraints. Independent route feasibility checker recomputes objective and KPIs.
+- Atomic batch and job-intent persistence; row-lock claims, fencing tokens, fixed 120 s leases, at-least-once publication, bounded retries. No exactly-once computation claim.
+- PostgreSQL snapshots, Redis broker, CPU-bound prefork workers. Explicit W3C trace propagation via persisted parent and broker headers. Durable aggregate telemetry and HTTP latency histograms.
+
+See [architecture and decisions](docs/architecture.md), [mathematical model](docs/mathematical_model.md) and [operational runbook](docs/runbook.md).
+
+## Real road-network routing
+
+Approximate mode is available immediately. For OSRM mode, prepare the optional graph from Geofabrik's Cologne-region extract (download and preprocessing require disk/RAM/CPU):
+
+```bash
+bash scripts/prepare_osrm.sh
+uv run python scripts/road_smoke.py
+```
+
+Select `routing: osrm` in API or UI. Directed CH car distance and duration tables are used without substituting straight-line estimates on failure. Max 99 orders plus depot in road mode; approximate mode supports up to 1000 orders. Fixed map snapshot, not live traffic. Graph artifacts are not committed. Data: © OpenStreetMap contributors, ODbL, [Geofabrik download](https://download.geofabrik.de/europe/germany/nordrhein-westfalen/koeln-regbez.html).
+
+## Verification and reproducible evaluation
+
+```bash
+uv run pytest -q
+uv run python scripts/smoke.py
+uv run python scripts/load_test.py --batches 30 --clients 12 --orders 30
+uv run python scripts/trace_smoke.py
+# Dedicated local stack only: interrupts Redis and workers, preserves data.
+uv run python scripts/fault_test.py --confirm-local
+uv run python benchmarks/run.py --seeds 20 --orders 20 50 100 200 500 --budget-ms 2000 > benchmarks/results/phase3-full.jsonl
+uv run python benchmarks/report.py benchmarks/results/phase3-full.jsonl --output benchmarks/phase3_report.md
+```
+
+The benchmark runner also supports `--cities cologne munster berlin`, `--stress`, `--strategies`, and up to 1,000 orders. Keep the historical phase-1 report separate: matrix caching and different search budgets affect timings. `bash scripts/verify_release.sh --all` runs the complete acceptance sequence including the road graph and browser test; omit `--all` for core backend checks or use `--roads` for core + road checks. CI runs basic Ruff correctness checks, records pytest coverage, and uses real Docker Compose services for end-to-end/load/fault/trace/browser checks; the road workflow is manually triggered due to graph preprocessing. Optional local browser acceptance: `uv sync --group browser`, `uv run --group browser playwright install chromium`, then `uv run --group browser python scripts/browser_smoke.py`. The screenshot is generated from the live service, not mock data. Tests must pass before publishing a stable tag. No current claim of test coverage percentage or CI success. See [validation status](docs/validation.md).
+
+## Production boundary
+
+This is a local, single-depot static dispatch service, not a commercial fleet-management system. No live GPS, customer accounts, dynamic rerouting, multi-tenant authentication, live traffic, cloud/Kubernetes deployment, or real delivery data. Routes are planned batches, not delivery execution. Synthetic utility weights require calibration to business costs. Runtime depends on problem size and hardware; the OR-Tools search limit is not an end-to-end deadline. The development stack has default local credentials and no TLS/auth; do not expose publicly. Production rollout needs security review, database backups, capacity testing with real workloads, retention and incremental metrics, and operational SLOs.
+
+MIT license for original source code; dependencies and OSM data retain their own licenses.

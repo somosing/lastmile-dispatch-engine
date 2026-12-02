@@ -1,0 +1,22 @@
+name: Road-network acceptance
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  road-routing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install uv==0.13.12
+      - run: uv sync --locked
+      - run: docker compose up -d --build
+      - run: bash scripts/prepare_osrm.sh
+      - run: uv run python scripts/road_smoke.py
+      - if: always()
+        run: docker compose --profile roads logs --no-color --tail=100
+      - if: always()
+        run: docker compose --profile roads down -v

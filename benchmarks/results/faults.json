@@ -1,0 +1,16 @@
+[
+  {
+    "case": "broker unavailable during submission",
+    "batch_id": "8e2fd23b-0c60-4f2f-86a5-9ab6ace3c347",
+    "attempts": 1,
+    "recovery_seconds": 9.028,
+    "status": "COMPLETED"
+  },
+  {
+    "case": "worker SIGKILL during active optimization",
+    "batch_id": "00917cff-c159-462a-8407-76823739ad4c",
+    "attempts": 2,
+    "recovery_seconds": 140.137,
+    "status": "COMPLETED"
+  }
+]
