@@ -1,0 +1,61 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: dispatch
+      POSTGRES_PASSWORD: dispatch
+      POSTGRES_DB: dispatch
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U dispatch -d dispatch]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    command: [redis-server, --appendonly, 'yes']
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  migrate:
+    build: .
+    environment: &env
+      DATABASE_URL: postgresql+psycopg://dispatch:dispatch@postgres:5432/dispatch
+      REDIS_URL: redis://redis:6379/0
+    command: [alembic, upgrade, head]
+    depends_on:
+      postgres: {condition: service_healthy}
+  api:
+    build: .
+    environment: *env
+    ports: ['127.0.0.1:8000:8000']
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+  worker:
+    build: .
+    environment: *env
+    command: [celery, -A, dispatch_engine.worker:app, worker, --loglevel=INFO, --concurrency=2]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+  relay:
+    build: .
+    environment: *env
+    command: [python, -m, dispatch_engine.worker]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes: ['./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro']
+    ports: ['127.0.0.1:9090:9090']
+  grafana:
+    image: grafana/grafana:12.1.0
+    ports: ['127.0.0.1:3001:3000']
+    volumes: ['./deploy/grafana/provisioning:/etc/grafana/provisioning:ro','./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro']
+volumes:
+  pgdata:
+  redisdata:
