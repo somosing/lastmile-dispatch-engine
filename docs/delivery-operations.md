@@ -14,7 +14,7 @@ The delivery API uses a version per order and a client-generated event ID. A rep
 
 For a failed attempt, Care can request a recovery proposal. The planner tries inserting the stop at every position in the same vehicle's remaining sequence. It checks service completion against each promise and the return against the shift end. It selects the shortest feasible proposal. The existing sequence stays fixed. OSRM batches use a directed OSRM table; approximate batches use the configured geometric model.
 
-The proposal includes the route, predicted times, the version snapshot and an append-only baseline. The endpoint does not change the route. Care can record a retry separately. A production system needs an approval and concurrency workflow to publish a new route to the driver.
+The proposal includes the route, predicted times, the version snapshot and an append-only baseline. The proposal endpoint leaves the route unchanged. Use the [operations console](operations-guide.md) to approve and publish a revision. The original /care screen can still record a manual retry without reordering stops.
 
 ## Planning against the promise
 
@@ -49,11 +49,11 @@ Import requires a care token. An identical import is repeatable; changing the im
 
 ## Boundaries and next steps
 
-The current extension imports static plans and proposes an insertion for one failed stop on the same vehicle. It does not publish a reordered route, transfer goods, reserve stock or confirm a customer's consent. The proposal assumes the vehicle carries all remaining goods and uses a fixed travel model without live traffic. Other failed or in-progress stops require manual review. The interface uses polling and a local token map. The original dispatch endpoints are intended for local use.
+The import path starts with static plans. Publication revises the remaining sequence on the same vehicle. The wave demo reserves stock separately. Neither workflow transfers goods between vehicles or confirms customer consent. The proposal assumes the vehicle carries all remaining goods and uses a fixed travel model without live traffic. Other failed or in-progress stops require manual review. The interface uses polling and a local token map. The original dispatch endpoints are intended for local use.
 
-A production design needs identity management, authorization across depots, encrypted transport, secret management, defined retention and deletion policies, protected audit storage, and a reviewed process for customer communications. Driver devices need an offline queue and conflict handling. The system needs warehouse loading and returns, reassignment, live route updates, and a real process for exceptions and cancelled orders.
+A production design needs identity management, authorization across depots, encrypted transport, secret management, defined retention and deletion policies, protected audit storage, and a reviewed process for customer communications. Driver devices need an offline queue and conflict handling. Further work includes shared warehouse inventory, returns, reassignment, live route notifications and customer communication.
 
-## Evaluation plan
+## Earlier experiment and further evaluation
 
 Compare the existing static planner with a version that replans affected routes after a failure. Use the same synthetic orders, fleet, travel matrix and disruption seeds for both. Report on-time completed deliveries over all accepted orders, unplanned orders, distance, recovery time and the number of manual interventions. Include cases with an unavailable customer, a missed time window, a vehicle failure and a midnight transition. Publish the assumptions and measured results when the experiment has been run.
 

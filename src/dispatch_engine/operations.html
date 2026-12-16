@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>LastMile • Münster operations</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f6f7;
+      color: #163239;
+      font: 15px/1.5 system-ui;
+    }
+    main,
+    header > div {
+      max-width: 1040px;
+      margin: auto;
+      padding: 20px;
+    }
+    header {
+      background: #10373b;
+      color: white;
+    }
+    .flex,
+    nav,
+    form {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .spread {
+      justify-content: space-between;
+    }
+    strong {
+      font-size: 19px;
+      letter-spacing: -0.4px;
+    }
+    small,
+    label {
+      display: block;
+      color: #547079;
+      font-size: 13px;
+    }
+    header small {
+      color: #acf3da;
+    }
+    h1 {
+      font-size: clamp(25px, 4vw, 36px);
+      letter-spacing: -1.3px;
+      margin: 22px 0 6px;
+    }
+    button,
+    input,
+    select {
+      border: 1px solid #cddadd;
+      border-radius: 8px;
+      padding: 11px;
+      font: inherit;
+      color: inherit;
+      background: white;
+    }
+    button {
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover {
+      border-color: #008775;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    .primary,
+    .on {
+      background: #006b5c;
+      color: white;
+      border-color: #006b5c;
+    }
+    header button {
+      background: #b4f4ce;
+      color: #12383a;
+    }
+    nav {
+      border-bottom: 1px solid #d5dfe1;
+      padding-bottom: 16px;
+    }
+    nav button {
+      font-size: 14px;
+    }
+    section,
+    article {
+      background: white;
+      border: 1px solid #dce5e6;
+      border-radius: 13px;
+      padding: 18px;
+      margin: 12px 0;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 10px;
+    }
+    .grid article {
+      margin: 15px 0 0;
+    }
+    .grid b {
+      font-size: 24px;
+      display: block;
+      font-variant-numeric: tabular-nums;
+    }
+    .tag {
+      font-size: 12px;
+      background: #dff5e9;
+      color: #095b4e;
+      padding: 5px 9px;
+      border-radius: 7px;
+      font-weight: 650;
+    }
+    .warn,
+    #error {
+      background: #fff0db;
+      color: #953a10;
+    }
+    #error:not(:empty) {
+      padding: 12px;
+      margin: 10px 0;
+    }
+    form {
+      align-items: end;
+    }
+    input {
+      width: 125px;
+    }
+    p {
+      margin: 8px 0 16px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid #dae4e4;
+    }
+    li {
+      padding: 5px;
+    }
+    a {
+      color: #006b5c;
+    }
+    #route {
+      font-size: 18px;
+      color: #006b5c;
+      font-weight: 650;
+    }
+    @media (max-width: 600px) {
+      main,
+      header > div {
+        padding: 12px;
+      }
+      nav {
+        gap: 4px;
+      }
+      button {
+        padding: 10px;
+      }
+      section {
+        padding: 13px;
+      }
+      .grid article {
+        padding: 11px;
+      }
+    }
+  </style>
+  <header>
+    <div class="flex spread">
+      <div>
+        <strong>LastMile &nbsp; / &nbsp; Operations</strong
+        ><small>Münster · Synthetic depot · Local demo</small>
+      </div>
+      <button onclick="create()">New wave</button>
+    </div>
+  </header>
+  <main>
+    <nav id="tabs"></nav>
+    <div id="error" role="alert"></div>
+    <div id="view"></div>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      time = (t) => new Date(t).toLocaleTimeString("en-GB"),
+      esc = (s) =>
+        String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";"),
+      ref = (d) => esc(d.order_ref),
+      km = (p) => (p.distance_m / 1000).toFixed(2) + " km";
+    let wave = location.hash.slice(1),
+      tab = "Warehouse",
+      data,
+      proposal,
+      busy = false;
+    const tabs = ["Warehouse", "Driver", "Care"];
+    async function api(path, body, driver = tab === "Driver") {
+      const r = await fetch("/v1/" + path, {
+        method: body ? "POST" : "GET",
+        headers: {
+          Authorization:
+            "Bearer demo-" + (driver ? "driver" : "care") + "-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      const x = await r.json();
+      if (!r.ok)
+        throw Error(
+          typeof x.detail === "string" ? x.detail : "Check your inputs",
+        );
+      return x;
+    }
+    function showError(e) {
+      $("error").textContent = e.message;
+    }
+    async function run(fn) {
+      if (busy) return;
+      busy = true;
+      $("error").textContent = "";
+      try {
+        await fn();
+      } catch (e) {
+        showError(e);
+      } finally {
+        busy = false;
+      }
+    }
+    function create() {
+      run(async () => {
+        wave = (await api("waves", {}, false)).id;
+        location.hash = wave;
+        tab = "Warehouse";
+        await refresh();
+      });
+    }
+    function go(t) {
+      run(async () => {
+        tab = t;
+        await refresh();
+      });
+    }
+    const metric = (k, v) =>
+      "<article><small>" + k + "</small><b>" + v + "</b></article>";
+    function action(text, fn, c = "") {
+      return (
+        '<button class="' + c + '" onclick="' + fn + '">' + text + "</button>"
+      );
+    }
+    function change(action, ref, order) {
+      run(async () => {
+        await api("waves/" + wave, {
+          version: data.version,
+          action,
+          ref,
+          order,
+        });
+        await refresh();
+      });
+    }
+    const places = [
+      [51.965, 7.636],
+      [51.973, 7.65],
+      [51.957, 7.666],
+      [51.948, 7.619],
+      [51.953, 7.64],
+    ];
+    async function seed() {
+      for (let i = 0; i < 4; i++) {
+        const [lat, lon] = places[i];
+        const x = await api("waves/" + wave, {
+          version: data.version,
+          action: "accept",
+          order: { ref: "MS-10" + (i + 1), crates: i + 1, lat, lon },
+        });
+        data.version = x.version;
+      }
+      await refresh();
+    }
+    async function advance() {
+      for (const o of data.orders) {
+        const a = next[o.state];
+        if (!a) continue;
+        const x = await api("waves/" + wave, {
+          version: data.version,
+          action: a,
+          ref: o.ref,
+        });
+        data.version = x.version;
+      }
+      await refresh();
+    }
+    const next = { accepted: "pick", picked: "pack", packed: "load" };
+    function warehouse() {
+      const active = data.orders.filter((o) => o.state !== "cancelled"),
+        count = active.reduce((a, o) => a + o.crates, 0);
+      let html =
+        '<h1>Prepare a delivery wave</h1>Each accepted order has 120 minutes, including warehouse time.<div class="grid">' +
+        metric("Available crates", data.stock) +
+        metric("Van load", count + " / 20") +
+        metric("Active orders", active.length) +
+        metric(
+          "Loaded",
+          active.filter((o) => ["loaded", "dispatched"].includes(o.state))
+            .length,
+        ) +
+        "</div>";
+      if (!data.batch_id) {
+        html +=
+          '<section><form id="intake"><label>Order reference<input id="ref" required pattern="[A-Z0-9-]{1,24}" value="MS-' +
+          (101 + data.orders.length) +
+          '"></label><label>Water crates<input type="number" id="qty" min="1" max="12" value="2" required></label><label>Sample location<select id="place">' +
+          places
+            .map(
+              (p, i) =>
+                '<option value="' + i + '">' + p.join(", ") + "</option>",
+            )
+            .join("") +
+          '</select></label><button class="primary">Accept order</button></form></section>';
+        if (!data.orders.length)
+          html += action("Load 4 sample orders", "run(seed)", "primary");
+        if (active.length)
+          html +=
+            '<div class="flex">' +
+            (active.some((o) => next[o.state])
+              ? action("Advance each order one step", "run(advance)", "primary")
+              : action(
+                  "Optimize & dispatch",
+                  "change(\'dispatch\')",
+                  "primary",
+                )) +
+            "</div>";
+      } else
+        html +=
+          "<section><strong>Dispatched · " +
+          km(data.result) +
+          "</strong><p>Initial plan by " +
+          esc(data.result.solver_used) +
+          " · " +
+          data.result.wall_ms.toFixed(0) +
+          " ms</p>" +
+          action("Open driver route", "go(\'Driver\')", "primary") +
+          "</section>";
+      return (
+        html +
+        data.orders
+          .map(
+            (o) =>
+              '<section class="flex spread"><div><strong>' +
+              esc(o.ref) +
+              "</strong> · " +
+              o.crates +
+              (o.crates === 1 ? " crate" : " crates") +
+              "<small>Accepted " +
+              time(o.accepted) +
+              " · Due " +
+              time(o.due) +
+              '</small></div><span class="tag">' +
+              o.state +
+              '</span><div class="flex">' +
+              (next[o.state]
+                ? action(
+                    next[o.state],
+                    "change(\'" + next[o.state] + "\',\'" + o.ref + "\')",
+                  )
+                : "") +
+              (!data.batch_id && o.state !== "cancelled"
+                ? action("Cancel", "change(\'cancel\',\'" + o.ref + "\')")
+                : "") +
+              "</div></section>",
+          )
+          .join("")
+      );
+    }
+    function eventFor(i, action) {
+      run(async () => {
+        const d = data.stops[i];
+        await api("deliveries/" + d.id + "/events", {
+          expected_version: d.version,
+          event_id: crypto.randomUUID(),
+          action,
+          reason:
+            action === "attempt_failed"
+              ? "CUSTOMER_UNAVAILABLE"
+              : action === "cancelled"
+                ? "CUSTOMER_REQUEST"
+                : undefined,
+        });
+        await refresh();
+      });
+    }
+    function stops() {
+      const driver = tab === "Driver",
+        done = data.stops.filter((d) => d.status === "DELIVERED"),
+        failed = data.stops.filter((d) => d.status === "FAILED_ATTEMPT");
+      let html =
+        "<h1>" +
+        (driver ? "Van 01 · My route" : "Customer Care") +
+        '</h1><div class="grid">' +
+        metric("Delivered", done.length + " / " + data.stops.length) +
+        metric(
+          "On time",
+          done.filter(
+            (d) => Date.parse(d.updated_at) <= Date.parse(d.promised_at),
+          ).length,
+        ) +
+        metric("Failed attempts open", failed.length) +
+        "</div>";
+      if (!driver)
+        html +=
+          '<p><input placeholder="Find order" aria-label="Find order" oninput="filterRows(this.value)"></p>';
+      return (
+        html +
+        data.stops
+          .map((d, i) => {
+            const failed = d.status === "FAILED_ATTEMPT",
+              open = !["DELIVERED", "CANCELLED"].includes(d.status);
+            let controls = action("History", "historyFor(" + i + ")");
+            if (driver && open && !failed) {
+              if (d.status !== "ARRIVED")
+                controls += action(
+                  "Arrived",
+                  "eventFor(" + i + ",\'arrived\')",
+                );
+              else
+                controls +=
+                  action(
+                    "Delivered",
+                    "eventFor(" + i + ",\'delivered\')",
+                    "primary",
+                  ) +
+                  action(
+                    "Customer absent",
+                    "eventFor(" + i + ",\'attempt_failed\')",
+                    "warn",
+                  );
+            }
+            if (!driver && failed)
+              controls +=
+                '<label>Retry after (min)<input type="number" id="delay' +
+                i +
+                '" min="0" max="240" value="5"></label>' +
+                action("Compare retries", "compare(" + i + ")", "primary") +
+                action("Cancel order", "eventFor(" + i + ",\'cancelled\')");
+            return (
+              '<section data-ref="' +
+              ref(d) +
+              '"><div class="flex spread"><strong>' +
+              d.stop_number +
+              " · " +
+              ref(d) +
+              '</strong><span class="tag ' +
+              (failed ? "warn" : "") +
+              '">' +
+              d.status.replaceAll("_", " ") +
+              "</span></div><p>" +
+              d.crates +
+              (d.crates === 1 ? " crate · " : " crates · ") +
+              d.lat +
+              ", " +
+              d.lon +
+              "<small>ETA " +
+              time(d.planned_arrival_at) +
+              " · Due " +
+              time(d.promised_at) +
+              (d.retry_at ? " · Retry from " + time(d.retry_at) : "") +
+              '</small></p><div class="flex">' +
+              controls +
+              '</div><div id="history' +
+              i +
+              '"></div><div id="plan' +
+              i +
+              '"></div></section>'
+            );
+          })
+          .join("")
+      );
+    }
+    function filterRows(v) {
+      document
+        .querySelectorAll("[data-ref]")
+        .forEach((x) => (x.hidden = !x.dataset.ref.includes(v.toUpperCase())));
+    }
+    function historyFor(i) {
+      run(async () => {
+        const x = await api("deliveries/" + data.stops[i].id);
+        $("history" + i).innerHTML =
+          "<ol>" +
+          x.events
+            .map(
+              (e) =>
+                "<li>" +
+                time(e.created_at) +
+                " · " +
+                esc(e.action) +
+                " · " +
+                esc(e.actor) +
+                " " +
+                esc(e.data.reason || "") +
+                "</li>",
+            )
+            .join("") +
+          "</ol>";
+      });
+    }
+    function compare(i) {
+      run(async () => {
+        const d = data.stops[i],
+          delay = $("delay" + i);
+        if (!delay.reportValidity() || delay.value === "") return;
+        const body = {
+          lat: d.lat,
+          lon: d.lon,
+          retry_not_before: new Date(
+            Date.now() + 60000 * Number(delay.value),
+          ).toISOString(),
+        };
+        const x = await api("deliveries/" + d.id + "/recovery-options", body),
+          a = x.append_baseline,
+          b = x.recommended;
+        document
+          .querySelectorAll("[id^=plan]")
+          .forEach((el) => (el.innerHTML = ""));
+        proposal = b
+          ? {
+              ...body,
+              version_snapshot: x.version_snapshot,
+              sequence: b.schedule.map((s) => s.order_ref),
+            }
+          : null;
+        $("plan" + i).innerHTML =
+          "<hr><small>Assumes van is still at the failed stop. Includes return to depot.</small><p>Append last · " +
+          km(a) +
+          " · " +
+          (a.feasible ? "feasible" : "infeasible") +
+          "</p>" +
+          (b
+            ? "<strong>Best feasible insertion · " +
+              km(b) +
+              '</strong><p id="route">' +
+              proposal.sequence.map(esc).join(" → ") +
+              "</p>" +
+              action("Publish to driver", "publish(" + i + ")", "primary")
+            : "<p>No feasible retry. Contact the customer to agree on a new delivery or cancellation.</p>");
+      });
+    }
+    function publish(i) {
+      run(async () => {
+        await api("deliveries/" + data.stops[i].id + "/publish", proposal);
+        tab = "Driver";
+        await refresh();
+      });
+    }
+    async function refresh() {
+      proposal = null;
+      $("tabs").innerHTML =
+        tabs
+          .map((t) => action(t, "go(\'" + t + "\')", t === tab ? "on" : ""))
+          .join("") + action("Refresh", "run(refresh)");
+      $("view").innerHTML =
+        "<p>Create a wave to begin. Dispatch it before opening the driver route.</p>";
+      if (!wave) return;
+      data = await api("waves/" + wave);
+      $("view").innerHTML = tab === "Warehouse" ? warehouse() : stops();
+      if ($("intake"))
+        $("intake").onsubmit = (e) => {
+          e.preventDefault();
+          const [lat, lon] = places[$("place").value];
+          change("accept", undefined, {
+            ref: $("ref").value,
+            crates: Number($("qty").value),
+            lat,
+            lon,
+          });
+        };
+    }
+    window.onhashchange = () => {
+      wave = location.hash.slice(1);
+      go("Warehouse");
+    };
+    run(refresh);
+  </script>
+</html>

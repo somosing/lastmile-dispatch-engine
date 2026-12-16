@@ -2,7 +2,15 @@
 
 A production-oriented, event-driven Python service for last-mile grocery and beverage delivery planning. It turns a capacitated vehicle-routing model into a durable asynchronous API with optimization benchmarking, route visualization and operational telemetry. Independent portfolio project; no affiliation with or use of proprietary flaschenpost data.
 
-The proposed delivery operations extension adds hard deadline planning and a care dashboard for order history and recovery. See [delivery operations](docs/delivery-operations.md) for setup and limitations.
+## Can a driver retry a failed delivery and still finish on time?
+
+In a synthetic test of 545 initially feasible routes, inserting a retry where it fit kept **395 routes feasible (72.5%)**. Putting it last kept **271 feasible (49.7%)**. Both policies used the same orders, deadlines and van. [Experiment design and limitations](docs/operations-guide.md#experiment).
+
+[Run the local demo](docs/operations-guide.md) to accept orders, pick and load crates, dispatch a van, report a missed delivery and publish a revised route. The driver and Care team share a searchable delivery history. The delivery promise starts at acceptance.
+
+![Care compares a retry at the end of the route with the best feasible position](docs/operations.png)
+
+### Original dispatch service
 
 **Release candidate v0.3.0:** v0.2.0 was verified on the developer's Ubuntu laptop (7/7 automated tests, 11 completed smoke-test batches including ten concurrent clients, successful idempotency/conflict tests, healthy PostgreSQL/Redis/API/Grafana and Prometheus scraping). This candidate adds road routing, tracing, acceptance tests and a browser dashboard. New infrastructure, tests and benchmark results must be verified before tagging it as a stable release.
 

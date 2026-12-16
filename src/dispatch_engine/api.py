@@ -127,3 +127,5 @@ class BatchCollector:
 REGISTRY.register(BatchCollector())
 from .delivery import router as delivery_router
 app.include_router(delivery_router)
+from .operations import router as operations_router
+app.include_router(operations_router)

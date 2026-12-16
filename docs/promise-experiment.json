@@ -1,0 +1,13 @@
+{
+  "seed": 42,
+  "generated": 1000,
+  "originally_infeasible": 455,
+  "eligible": 545,
+  "append_feasible": 271,
+  "insertion_feasible": 395,
+  "additional_feasible": 124,
+  "neither_feasible": 150,
+  "paired_append_m": 5033918,
+  "paired_insertion_m": 4307982,
+  "paired_reduction_pct": 14.42
+}
