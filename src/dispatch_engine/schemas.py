@@ -26,6 +26,7 @@ class BatchInput(StrictModel):
     orders: Annotated[list[OrderInput],Field(min_length=1,max_length=1000)]
     vehicles: Annotated[list[VehicleInput],Field(min_length=1,max_length=200)]
     routing: Literal['approximate','osrm'] = 'approximate'
+    hard_deadlines: bool = False
     strategy: Literal['greedy','ortools','adaptive'] = 'adaptive'
     budget_ms: int = Field(default=2000,ge=1,le=30000)
     speed_kmh: float = Field(default=25,gt=0,le=150)
@@ -34,7 +35,7 @@ class BatchInput(StrictModel):
     drop_cost: int = Field(default=100000,gt=0,le=100000000)
 
     def problem(self) -> Problem:
-        return Problem(tuple(self.depot),tuple(Order(**o.model_dump()) for o in self.orders),tuple(Vehicle(**v.model_dump()) for v in self.vehicles),self.speed_kmh,self.road_factor,self.late_cost,self.drop_cost)
+        return Problem(tuple(self.depot),tuple(Order(**o.model_dump()) for o in self.orders),tuple(Vehicle(**v.model_dump()) for v in self.vehicles),self.speed_kmh,self.road_factor,self.late_cost,self.drop_cost,hard_deadlines=self.hard_deadlines)
 
     @model_validator(mode='after')
     def validate_problem(self):

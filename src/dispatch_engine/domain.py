@@ -31,6 +31,7 @@ class Problem:
     late_cost: int = 10
     drop_cost: int = 100000
     travel_matrix: tuple | None = None
+    hard_deadlines: bool = False
 
     @cached_property
     def matrix(self):
@@ -111,9 +112,10 @@ def evaluate(p: Problem, routes: tuple[Route,...], dropped: tuple[str,...]) -> R
             if o.id in seen: raise ValueError('duplicate order')
             seen.add(o.id)
             if stop.arrival < max(o.earliest,clock+t[prev][i]): raise ValueError('invalid arrival')
+            if p.hard_deadlines and stop.arrival + o.service > o.deadline: raise ValueError('deadline violated')
             grams+=o.grams; crates+=o.crates
             distance+=d[prev][i]; late+=max(0,stop.arrival-o.deadline)
-            on_time+=int(stop.arrival<=o.deadline)
+            on_time+=int(stop.arrival + (o.service if p.hard_deadlines else 0)<=o.deadline)
             clock=stop.arrival+o.service; prev=i
         if grams>v.grams or crates>v.crates or clock+t[prev][0]>v.shift_end:
             raise ValueError('hard constraint violated')

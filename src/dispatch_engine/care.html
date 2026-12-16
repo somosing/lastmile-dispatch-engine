@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delivery operations</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#17233b;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1060px;margin:auto;padding:24px}h1,h2{line-height:1.2}section{background:white;border:1px solid #d6deea;border-radius:12px;padding:20px;margin:16px 0}
+label{display:block;font-weight:600;margin:8px 0}input,select,button{font:inherit;border:1px solid #aebbd0;border-radius:6px;padding:8px}
+input,select{width:100%;background:white;color:inherit}button{background:#173f79;color:white;cursor:pointer}button:disabled{opacity:.5;cursor:default}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#results button{display:block;text-align:left;width:100%;margin:6px 0;background:#eef3fb;color:#173f79}
+#message{color:#8b2c19;white-space:pre-wrap}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f6fa;padding:12px;border-radius:6px}
+li{margin:8px 0}.muted{color:#53647e;font-size:.9rem}
+</style>
+</head>
+<body><main>
+<h1>Delivery operations</h1>
+<p class="muted">Local demonstration of order history and recovery. Enter a demo care or driver token.</p>
+<section>
+<label for="token">Access token</label>
+<input id="token" type="password" autocomplete="off">
+<div class="grid">
+<div><label for="ref">Order reference</label><input id="ref" placeholder="Exact reference"></div>
+<div><label for="driver">Driver ID</label><input id="driver" placeholder="Optional"></div>
+<div><label for="status">Status</label><select id="status">
+<option value="">All statuses</option>
+<option>ASSIGNED</option><option>ARRIVED</option><option>FAILED_ATTEMPT</option>
+<option>RETRY_SCHEDULED</option><option>DELIVERED</option><option>CANCELLED</option>
+</select></div>
+</div>
+<div class="actions"><button id="search">Search deliveries</button></div>
+<p id="message" role="status"></p><div id="results"></div>
+</section>
+<section id="detail" hidden>
+<h2 id="heading">Delivery</h2>
+<pre id="info"></pre>
+<h3>Event history</h3><ol id="events"></ol>
+<h3>Record an update</h3>
+<label for="reason">Reason for failure or cancellation</label>
+<select id="reason"><option>CUSTOMER_UNAVAILABLE</option><option>ADDRESS_ISSUE</option>
+<option>VEHICLE_ISSUE</option><option>CUSTOMER_REQUEST</option><option>OTHER</option></select>
+<label for="retry">Retry time in your local timezone</label><input id="retry" type="datetime-local">
+<div class="actions" id="actions"></div>
+<div id="recovery" hidden>
+<h3>Review a recovery route</h3>
+<p class="muted">Enter the vehicle's current position and the earliest agreed retry time. The proposal does not change the route.</p>
+<div class="grid">
+<div><label for="lat">Latitude</label><input id="lat" type="number" step="any" min="-90" max="90"></div>
+<div><label for="lon">Longitude</label><input id="lon" type="number" step="any" min="-180" max="180"></div>
+</div>
+<div class="actions"><button id="propose">Calculate options</button></div>
+<pre id="proposal" hidden></pre>
+</div>
+</section>
+<script>
+const el = id => document.getElementById(id);
+let selected = null;
+const message = text => { el("message").textContent = text; };
+async function api(path, body) {
+  const headers = {Authorization: "Bearer " + el("token").value};
+  if (body) headers["Content-Type"] = "application/json";
+  const response = await fetch(path, {method: body ? "POST" : "GET", headers,
+    body: body ? JSON.stringify(body) : undefined});
+  const data = await response.json();
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
+  return data;
+}
+async function search() {
+  const params = new URLSearchParams();
+  if (el("ref").value.trim()) params.set("order_ref", el("ref").value.trim());
+  if (el("driver").value.trim()) params.set("driver_id", el("driver").value.trim());
+  if (el("status").value) params.set("status", el("status").value);
+  const data = await api("/v1/deliveries?" + params);
+  el("results").replaceChildren();
+  for (const d of data.deliveries) {
+    const button = document.createElement("button");
+    button.textContent = d.order_ref + " · " + d.driver_id + " · " + d.status;
+    button.onclick = () => show(d.id).catch(e => message(e.message));
+    el("results").append(button);
+  }
+  message(data.deliveries.length ? data.deliveries.length + " deliveries shown" : "No matching deliveries");
+}
+async function show(id) {
+  const data = await api("/v1/deliveries/" + encodeURIComponent(id));
+  selected = data.delivery;
+  el("detail").hidden = false;
+  el("heading").textContent = "Order " + selected.order_ref;
+  el("info").textContent = JSON.stringify(selected, null, 2);
+  el("events").replaceChildren();
+  for (const e of data.events) {
+    const item = document.createElement("li");
+    item.textContent = e.created_at + " · " + e.action + " · " + e.actor + " · v" + e.version;
+    if (e.data.reason) item.textContent += " · " + e.data.reason;
+    el("events").append(item);
+  }
+  el("actions").replaceChildren();
+  el("recovery").hidden = selected.status !== "FAILED_ATTEMPT";
+  el("proposal").hidden = true;
+  const options = {
+    ASSIGNED: ["arrived", "attempt_failed", "delivered", "cancelled"],
+    ARRIVED: ["attempt_failed", "delivered", "cancelled"],
+    FAILED_ATTEMPT: ["retry_scheduled", "cancelled"],
+    RETRY_SCHEDULED: ["arrived", "attempt_failed", "delivered", "cancelled"]
+  };
+  for (const action of options[selected.status] || []) {
+    const button = document.createElement("button");
+    button.textContent = action.replaceAll("_", " ");
+    button.onclick = () => update(action).catch(e => message(e.message));
+    el("actions").append(button);
+  }
+}
+async function update(action) {
+  const body = {event_id: crypto.randomUUID(), expected_version: selected.version, action};
+  if (["attempt_failed", "cancelled"].includes(action)) body.reason = el("reason").value;
+  if (action === "retry_scheduled") {
+    const date = new Date(el("retry").value);
+    if (Number.isNaN(date.getTime())) throw new Error("Choose a retry time");
+    body.retry_at = date.toISOString();
+  }
+  const id = selected.id;
+  await api("/v1/deliveries/" + encodeURIComponent(id) + "/events", body);
+  await show(id);
+  await search();
+  message("Update saved");
+}
+el("search").onclick = () => search().catch(e => message(e.message));
+el("propose").onclick = async () => {
+  try {
+    if (!selected || !el("lat").value || !el("lon").value || !el("retry").value)
+      throw new Error("Enter a position and retry time");
+    const retry = new Date(el("retry").value);
+    if (Number.isNaN(retry.getTime())) throw new Error("Invalid retry time");
+    const result = await api("/v1/deliveries/" + encodeURIComponent(selected.id) + "/recovery-options",
+      {lat: Number(el("lat").value), lon: Number(el("lon").value), retry_not_before: retry.toISOString()});
+    el("proposal").textContent = JSON.stringify(result, null, 2);
+    el("proposal").hidden = false;
+    message("Proposal calculated");
+  } catch (e) { message(e.message); }
+};
+</script>
+</main></body></html>

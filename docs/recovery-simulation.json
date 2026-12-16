@@ -1,0 +1,12 @@
+{
+  "synthetic_scenarios": 100,
+  "seed": 42,
+  "append_feasible": 20,
+  "insertion_feasible": 39,
+  "neither_feasible": 61,
+  "paired_feasible_scenarios": 20,
+  "paired_append_distance_m": 196207,
+  "paired_insertion_distance_m": 183378,
+  "paired_distance_reduction_pct": 6.54,
+  "scope": "Synthetic geometric estimates; fixed remaining order, one vehicle, one retry"
+}

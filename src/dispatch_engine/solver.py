@@ -11,7 +11,7 @@ def greedy(p: Problem) -> Result:
             for i in sorted(remaining):
                 o=p.orders[i-1]; arrival=max(o.earliest,clock+t[prev][i])
                 cost=d[prev][i]+d[i][0]-d[prev][0]+p.late_cost*max(0,arrival-o.deadline)
-                if grams+o.grams<=v.grams and crates+o.crates<=v.crates and arrival+o.service+t[i][0]<=v.shift_end and cost<p.drop_cost:
+                if grams+o.grams<=v.grams and crates+o.crates<=v.crates and arrival+o.service+t[i][0]<=v.shift_end and (not p.hard_deadlines or arrival+o.service<=o.deadline) and cost<p.drop_cost:
                     candidates.append((cost,i,arrival))
             if not candidates: break
             _,i,arrival=min(candidates); o=p.orders[i-1]
@@ -42,9 +42,12 @@ def optimize(p: Problem, budget_ms: int=2000) -> Result:
         model.AddDimensionWithVehicleCapacity(callback,0,[getattr(v,name) for v in p.vehicles],True,name)
     for i,o in enumerate(p.orders,1):
         idx=manager.NodeToIndex(i)
-        if o.earliest>horizon: model.ActiveVar(idx).SetValue(0)
-        else: dim.CumulVar(idx).SetMin(o.earliest)
-        dim.SetCumulVarSoftUpperBound(idx,o.deadline,p.late_cost)
+        if o.earliest>horizon or (p.hard_deadlines and o.earliest+o.service>o.deadline):
+            model.ActiveVar(idx).SetValue(0)
+        else:
+            dim.CumulVar(idx).SetMin(o.earliest)
+            if p.hard_deadlines: dim.CumulVar(idx).SetMax(o.deadline-o.service)
+        if not p.hard_deadlines: dim.SetCumulVarSoftUpperBound(idx,o.deadline,p.late_cost)
         model.AddDisjunction([idx],p.drop_cost)
     params=pywrapcp.DefaultRoutingSearchParameters()
     params.first_solution_strategy=routing_enums_pb2.FirstSolutionStrategy.PARALLEL_CHEAPEST_INSERTION

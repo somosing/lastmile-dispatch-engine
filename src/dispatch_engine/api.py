@@ -34,7 +34,10 @@ def view(b):
 
 @app.post('/v1/dispatch/batches',status_code=202)
 def submit(body:BatchInput,request:Request,idempotency_key:str=Header(min_length=1,max_length=128)):
-    payload=body.model_dump(mode='json',exclude={'routing'} if body.routing=='approximate' else set()); fingerprint=hashlib.sha256(json.dumps(payload,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+    excluded=set()
+    if body.routing=='approximate': excluded.add('routing')
+    if not body.hard_deadlines: excluded.add('hard_deadlines')
+    payload=body.model_dump(mode='json',exclude=excluded); fingerprint=hashlib.sha256(json.dumps(payload,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     with Session() as s:
         b=Batch(id=str(uuid.uuid4()),key=idempotency_key,fingerprint=fingerprint,payload=payload,correlation_id=request.state.correlation_id,traceparent=capture().get('traceparent'),status='QUEUED')
         s.add(b)
@@ -122,3 +125,5 @@ class BatchCollector:
         yield HistogramMetricFamily('dispatch_solver_duration_seconds','Persisted solver wall time',buckets=bucket_values,sum_value=float(total))
     def describe(self): return []
 REGISTRY.register(BatchCollector())
+from .delivery import router as delivery_router
+app.include_router(delivery_router)

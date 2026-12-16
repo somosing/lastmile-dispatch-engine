@@ -1,0 +1,5 @@
+# Local demonstration credentials. Never use these tokens for a deployed service.
+services:
+  api:
+    environment:
+      DELIVERY_TOKENS_JSON: '{"demo-care-token":{"role":"care","actor_id":"care-1"},"demo-driver-token":{"role":"driver","actor_id":"driver-1"}}'
