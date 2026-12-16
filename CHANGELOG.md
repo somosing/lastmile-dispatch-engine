@@ -1,5 +1,10 @@
 # Changelog
 
+## Shared warehouse increment
+
+- Add persistent stock reservations, picker and loading-bay scheduling, and a simulated warehouse clock.
+- Connect loaded orders to driver dispatch and add browser and concurrent reservation checks.
+
 ## 0.3.0 release candidate
 
 - OSRM directed road travel matrices, explicit routing selection and fail-closed behavior.

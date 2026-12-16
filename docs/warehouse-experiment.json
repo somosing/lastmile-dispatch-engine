@@ -1,0 +1,31 @@
+{
+  "seed": 42,
+  "backlogs": 300,
+  "incoming_orders": 11235,
+  "config": {
+    "pickers": 2,
+    "bays": 1,
+    "pick_setup": 60,
+    "pick_rate": 90,
+    "load_setup": 60,
+    "load_rate": 45
+  },
+  "stock_per_backlog": 160,
+  "policies": {
+    "fifo": {
+      "accepted": 5174,
+      "rejected": 6061,
+      "stock_left": 25283,
+      "loaded_seconds": 1332705,
+      "accepted_pct": 46.05
+    },
+    "deadline": {
+      "accepted": 7174,
+      "rejected": 4061,
+      "stock_left": 19716,
+      "loaded_seconds": 1703220,
+      "accepted_pct": 63.85
+    }
+  },
+  "scope": "All orders already waiting at time zero. Direct trips only, no fleet contention."
+}

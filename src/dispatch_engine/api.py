@@ -129,3 +129,5 @@ from .delivery import router as delivery_router
 app.include_router(delivery_router)
 from .operations import router as operations_router
 app.include_router(operations_router)
+from .warehouse_api import router as warehouse_router
+app.include_router(warehouse_router)

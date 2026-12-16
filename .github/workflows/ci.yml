@@ -21,6 +21,11 @@ jobs:
       - run: uv run python scripts/trace_smoke.py
       - run: uv run --group browser playwright install --with-deps chromium
       - run: uv run --group browser python scripts/browser_smoke.py --screenshot /tmp/dispatch-dashboard.png
+      - run: docker compose -f docker-compose.yml -f compose.delivery-demo.yml up -d --wait --build api
+      - run: uv run python scripts/warehouse_race.py
+      - run: uv run --group browser python scripts/operations_smoke.py
+      - run: uv run --group browser python scripts/warehouse_smoke.py
+      - run: uv run python scripts/warehouse_experiment.py --days 10 --seed 42
       - run: uv run python scripts/fault_test.py --confirm-local --output /tmp/dispatch-faults.json
       - run: uv run python benchmarks/run.py --seeds 2 --orders 20 100 --budget-ms 500 > /tmp/dispatch-bench.jsonl
       - run: uv run python benchmarks/report.py /tmp/dispatch-bench.jsonl --output /tmp/dispatch-report.md

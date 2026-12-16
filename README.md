@@ -2,6 +2,12 @@
 
 A production-oriented, event-driven Python service for last-mile grocery and beverage delivery planning. It turns a capacitated vehicle-routing model into a durable asynchronous API with optimization benchmarking, route visualization and operational telemetry. Independent portfolio project; no affiliation with or use of proprietary flaschenpost data.
 
+## Shared warehouse scheduling
+
+[Open the warehouse demo guide](docs/shared-warehouse.md) to schedule orders against shared stock, pickers and loading bays, then hand loaded orders to the driver workflow.
+
+In 300 synthetic backlogs, earliest-deadline scheduling accepted 7,174 of 11,235 orders versus 5,174 in input order. The experiment checks direct trips and excludes fleet contention. [Results and assumptions](docs/shared-warehouse.md#experiment).
+
 ## Can a driver retry a failed delivery and still finish on time?
 
 In a synthetic test of 545 initially feasible routes, inserting a retry where it fit kept **395 routes feasible (72.5%)**. Putting it last kept **271 feasible (49.7%)**. Both policies used the same orders, deadlines and van. [Experiment design and limitations](docs/operations-guide.md#experiment).

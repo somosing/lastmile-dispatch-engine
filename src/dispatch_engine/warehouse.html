@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LastMile · Shared warehouse</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f3f6f7;
+      color: #163239;
+      font: 15px/1.5 system-ui;
+    }
+    header {
+      background: #10373b;
+      color: white;
+    }
+    header > div,
+    main {
+      max-width: 1100px;
+      margin: auto;
+      padding: 20px;
+    }
+    header small {
+      color: #acf3da;
+    }
+    h1 {
+      font-size: clamp(25px, 4vw, 36px);
+      letter-spacing: -1px;
+      margin: 12px 0;
+    }
+    h2 {
+      font-size: 21px;
+      margin: 0 0 10px;
+    }
+    small,
+    label {
+      display: block;
+      color: #526b72;
+      font-size: 13px;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      border: 1px solid #cbd9dc;
+      border-radius: 8px;
+      padding: 9px;
+      color: inherit;
+      background: white;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .primary {
+      background: #006b5c;
+      color: white;
+      border-color: #006b5c;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    section,
+    article {
+      background: white;
+      border: 1px solid #dae4e6;
+      border-radius: 12px;
+      padding: 16px;
+      margin: 14px 0;
+    }
+    .flex,
+    form,
+    nav {
+      display: flex;
+      align-items: end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .spread {
+      justify-content: space-between;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 10px;
+    }
+    .grid article {
+      margin: 0;
+    }
+    .grid b {
+      font-size: 25px;
+      display: block;
+      font-variant-numeric: tabular-nums;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    #notice:not(:empty) {
+      background: #dff5e9;
+      padding: 10px;
+      border-radius: 8px;
+      margin: 10px 0;
+    }
+    input[type="number"] {
+      width: 105px;
+    }
+    a {
+      color: #006b5c;
+    }
+    .tag {
+      border-radius: 8px;
+      background: #dff5e9;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+    .bad,
+    #error:not(:empty) {
+      background: #fff0db;
+      color: #863c12;
+      padding: 9px;
+      border-radius: 8px;
+    }
+    .scroll {
+      overflow: auto;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      text-align: left;
+      white-space: nowrap;
+    }
+    td,
+    th {
+      padding: 9px;
+      border-bottom: 1px solid #dce5e6;
+    }
+    .track {
+      height: 28px;
+      position: relative;
+      background: #edf2f3;
+      border-radius: 5px;
+      min-width: 240px;
+      overflow: hidden;
+    }
+    .block {
+      position: absolute;
+      height: 22px;
+      top: 3px;
+      background: #007e6b;
+      color: white;
+      border-radius: 4px;
+      font-size: 11px;
+      overflow: hidden;
+      text-align: center;
+      line-height: 22px;
+    }
+    .bay {
+      background: #366c98;
+    }
+    .line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-left: 2px solid #d44;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .lane {
+      display: grid;
+      grid-template-columns: 85px 1fr;
+      gap: 8px;
+      align-items: center;
+      margin: 8px 0;
+    }
+    @media (max-width: 600px) {
+      main,
+      header > div {
+        padding: 12px;
+      }
+      section {
+        padding: 12px;
+      }
+    }
+  </style>
+  <header>
+    <div class="flex spread">
+      <div>
+        <strong>LastMile / Warehouse</strong
+        ><small>Shared depot · Simulation near Münster</small>
+      </div>
+      <a style="color: #acf3da" href="/operations">Delivery operations</a>
+    </div>
+  </header>
+  <main>
+    <h1>Shared warehouse scheduling</h1>
+    <p>
+      Orders share stock, pickers and loading bays. Advance the simulated clock
+      to see work progress.
+    </p>
+    <section>
+      <h2>Depot settings</h2>
+      <form id="settings">
+        <label
+          >Water crates<input
+            id="stock"
+            type="number"
+            min="1"
+            max="100000"
+            value="120"
+            required
+        /></label>
+        <label
+          >Pickers<input
+            id="pickers"
+            type="number"
+            min="1"
+            max="20"
+            value="2"
+            required
+        /></label>
+        <label
+          >Loading bays<input
+            id="bays"
+            type="number"
+            min="1"
+            max="20"
+            value="1"
+            required
+        /></label>
+        <button class="primary">Create depot</button>
+      </form>
+    </section>
+    <div id="error" role="alert"></div>
+    <div id="notice" role="status"></div>
+    <div id="content"></div>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let id = location.hash.slice(1),
+      data = null,
+      busy = false;
+    const mins = (s) => (s / 60).toFixed(1) + " min";
+    const escapeText = (s) =>
+      String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+    async function api(path, body) {
+      const r = await fetch("/v1/warehouses" + path, {
+        method: body ? "POST" : "GET",
+        headers: {
+          Authorization: "Bearer demo-care-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      const x = await r.json();
+      if (!r.ok)
+        throw Error(
+          typeof x.detail === "string" ? x.detail : "Check input values",
+        );
+      return x;
+    }
+    async function run(fn) {
+      if (busy) return;
+      busy = true;
+      $("error").textContent = "";
+      $("notice").textContent = "";
+      try {
+        await fn();
+      } catch (e) {
+        $("error").textContent = e.message;
+      } finally {
+        busy = false;
+      }
+    }
+    async function refresh() {
+      if (id) {
+        data = await api("/" + id);
+        render();
+      }
+    }
+    function metric(k, v) {
+      return "<article><small>" + k + "</small><b>" + v + "</b></article>";
+    }
+    function button(label, fn, primary = false) {
+      return (
+        '<button type="button" class="' +
+        (primary ? "primary" : "") +
+        '" onclick="' +
+        fn +
+        '">' +
+        label +
+        "</button>"
+      );
+    }
+    function render() {
+      const orders = data.orders,
+        accepted = orders.filter(
+          (o) => o.decision === "accepted" || o.stage === "dispatched",
+        ),
+        rejected = orders.filter((o) => o.stage === "rejected"),
+        loaded = orders.filter((o) => o.stage === "loaded");
+      const scale =
+        Math.max(600, ...accepted.map((o) => o.load.end), data.clock) * 1.05;
+      let html =
+        '<div class="grid">' +
+        metric("Simulated time", mins(data.clock)) +
+        metric("Available crates", data.available) +
+        metric("Accepted", accepted.length) +
+        metric("Rejected", rejected.length) +
+        "</div>";
+      html +=
+        '<section><h2>Receive orders</h2><form id="intake"><label>Scheduling policy<select id="policy"><option value="deadline">Earliest deadline first</option><option value="fifo">Arrival order</option></select></label>' +
+        '<label>Reference<input id="ref" required pattern="[A-Z0-9-]{1,24}" value="WH-' +
+        (orders.length + 1) +
+        '"></label>' +
+        '<label>Crates<input id="qty" type="number" min="1" max="20" value="4" required></label>' +
+        '<label>Already waiting (min)<input id="age" type="number" min="0" max="1440" value="0" required></label>' +
+        '<button class="primary">Receive order</button></form><p>' +
+        button("Load 8 sample orders", "seed()", true) +
+        "</p></section>";
+      html +=
+        '<section><h2>Advance the clock</h2><div class="flex">' +
+        [5, 15, 30, 60]
+          .map((m) => button("+" + m + " min", "advance(" + m + ")"))
+          .join("") +
+        "</div></section>";
+      html +=
+        "<section><h2>Resource schedule</h2><small>Time from depot start · green = picking and packing · blue = loading · red line = now</small>";
+      for (const [key, count, label] of [
+        ["pick", data.config.pickers, "Picker"],
+        ["load", data.config.bays, "Bay"],
+      ]) {
+        for (let i = 0; i < count; i++) {
+          const blocks = accepted
+            .filter((o) => o[key] && o[key].resource === i)
+            .map((o) => {
+              const slot = o[key];
+              return (
+                '<span class="block ' +
+                (key === "load" ? "bay" : "") +
+                '" title="' +
+                escapeText(o.ref) +
+                " " +
+                mins(slot.start) +
+                " – " +
+                mins(slot.end) +
+                '" style="left:' +
+                (100 * slot.start) / scale +
+                "%;width:" +
+                (100 * (slot.end - slot.start)) / scale +
+                '%">' +
+                escapeText(o.ref) +
+                "</span>"
+              );
+            })
+            .join("");
+          html +=
+            '<div class="lane"><small>' +
+            label +
+            " " +
+            (i + 1) +
+            '</small><div class="track">' +
+            blocks +
+            '<span class="line" style="left:' +
+            (100 * data.clock) / scale +
+            '%"></span></div></div>';
+        }
+      }
+      html += "<small>Timeline ends at " + mins(scale) + "</small></section>";
+      html +=
+        '<section><h2>Orders</h2><div class="scroll"><table><thead><tr><th>Load</th><th>Order</th><th>Crates</th><th>Stage</th><th>Promise</th><th>Action</th></tr></thead><tbody>';
+      for (const o of orders) {
+        html +=
+          "<tr><td>" +
+          (o.can_handoff
+            ? '<input type="checkbox" class="selectOrder" value="' +
+              escapeText(o.ref) +
+              '" aria-label="Select ' +
+              escapeText(o.ref) +
+              '">'
+            : "") +
+          "</td>" +
+          "<td>" +
+          escapeText(o.ref) +
+          "</td><td>" +
+          o.crates +
+          '</td><td><span class="tag ' +
+          (o.stage === "rejected" ? "bad" : "") +
+          '">' +
+          escapeText(o.stage) +
+          "</span>" +
+          (o.at_risk ? ' <span class="tag bad">Promise at risk</span>' : "") +
+          "</td>" +
+          "<td>" +
+          mins(o.due) +
+          "</td><td>" +
+          (o.stage === "queued"
+            ? button("Cancel", "cancelOrder('" + o.ref + "')")
+            : "") +
+          (o.wave_id
+            ? '<a href="/operations#' + o.wave_id + '">Open wave</a>'
+            : "") +
+          (o.reason ? escapeText(o.reason) : "") +
+          "</td></tr>";
+      }
+      html +=
+        "</tbody></table></div><p>" +
+        button("Dispatch selected to driver", "handoff()", true) +
+        " <small>Choose loaded orders with time left, totaling at most 20 crates.</small></p></section>";
+      $("content").innerHTML = html;
+      $("intake").onsubmit = (e) => {
+        e.preventDefault();
+        receive(
+          [
+            {
+              ref: $("ref").value,
+              crates: +$("qty").value,
+              age_seconds: +$("age").value * 60,
+              lat: 51.965,
+              lon: 7.636,
+            },
+          ],
+          $("policy").value,
+        );
+      };
+    }
+    async function update(path, body) {
+      data = await api("/" + id + "/" + path, {
+        version: data.version,
+        ...body,
+      });
+      render();
+    }
+    function receive(orders, policy) {
+      run(() => update("intake", { orders, policy }));
+    }
+    function seed() {
+      const base = data.orders.length;
+      const ages = [0, 95, 85, 100, 30, 110, 15, 0];
+      const orders = ages.map((age, i) => ({
+        ref: "S-" + (base + i + 1),
+        crates: [4, 3, 5, 2, 6, 3, 4, 2][i],
+        age_seconds: age * 60,
+        lat: 51.956 + i * 0.002,
+        lon: 7.625 + i * 0.003,
+      }));
+      receive(orders, $("policy").value);
+    }
+    function advance(m) {
+      run(() => update("advance", { seconds: m * 60 }));
+    }
+    function cancelOrder(ref) {
+      run(() => update("cancel/" + ref, {}));
+    }
+    function handoff() {
+      run(async () => {
+        const refs = Array.from(
+          document.querySelectorAll(".selectOrder:checked"),
+        ).map((e) => e.value);
+        if (!refs.length) throw Error("Select at least one loaded order");
+        const x = await api("/" + id + "/handoff", {
+          version: data.version,
+          refs,
+        });
+        data = x.warehouse;
+        render();
+        $("notice").innerHTML =
+          'Dispatched. <a href="/operations#' +
+          x.wave_id +
+          '">Open delivery wave</a>';
+      });
+    }
+    $("settings").onsubmit = (e) => {
+      e.preventDefault();
+      run(async () => {
+        data = await api("", {
+          stock: +$("stock").value,
+          pickers: +$("pickers").value,
+          bays: +$("bays").value,
+        });
+        id = data.id;
+        location.hash = id;
+        render();
+      });
+    };
+    window.onhashchange = () => {
+      id = location.hash.slice(1);
+      run(refresh);
+    };
+    run(refresh);
+  </script>
+</html>
