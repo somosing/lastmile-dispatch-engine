@@ -1,0 +1,43 @@
+image:
+  repository: lastmile-dispatch-engine
+  tag: "0.3.0"
+  pullPolicy: IfNotPresent
+runtimeSecret: lastmile-runtime
+api:
+  replicas: 2
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  resources:
+    requests: {cpu: "200m", memory: "256Mi"}
+    limits: {cpu: "1", memory: "768Mi"}
+worker:
+  replicas: 1
+  concurrency: 2
+  resources:
+    requests: {cpu: "250m", memory: "256Mi"}
+    limits: {cpu: "2", memory: "1Gi"}
+relay:
+  replicas: 1
+  resources:
+    requests: {cpu: "100m", memory: "128Mi"}
+    limits: {cpu: "500m", memory: "512Mi"}
+allowedHosts:
+  - localhost
+  - 127.0.0.1
+routingMode: approximate
+osrmUrl: ""
+otelEndpoint: ""
+ingress:
+  enabled: false
+  className: nginx
+  host: ""
+  tlsSecret: ""
+  annotations: {}
+networkPolicy:
+  enabled: true
+  allowedNamespaces:
+    - ingress-nginx
+    - monitoring

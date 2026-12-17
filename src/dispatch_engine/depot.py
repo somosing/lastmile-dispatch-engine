@@ -65,7 +65,8 @@ def user(auth=Depends(HTTPBearer())):
     from .identity import session_identity
 
     with Session.begin() as s:
-        a = s.get(Account, digest(auth.credentials))
+        from .security import mode
+        a = s.get(Account, digest(auth.credentials)) if mode() == "local" else None
         if a is None:
             a = session_identity(s, auth.credentials)
         if a is None:
@@ -219,7 +220,19 @@ def change(ref: str, body: Change, a=Depends(user)):
                 )
                 wait = 15 if body.action == "later" else 0
                 o["ready_at"] = (stamp + timedelta(minutes=wait)).isoformat()
-                result = insert_retry(active, o, last["stop"], stamp, wait)
+                from .routing import depot_config, RoutingError
+
+                try:
+                    result = insert_retry(
+                        active,
+                        o,
+                        last["stop"],
+                        stamp,
+                        wait,
+                        depot_config(o.get("traffic_factor", 1)),
+                    )
+                except RoutingError as exc:
+                    raise HTTPException(503, str(exc)) from exc
                 if not result:
                     raise HTTPException(409, "Retry would miss a deadline. Arrange a depot return.")
                 for pos, (job, eta) in enumerate(result[2], 1):
@@ -253,8 +266,12 @@ def change(ref: str, body: Change, a=Depends(user)):
         return view(d, a)
 
 
+class PlanOptions(Input):
+    traffic_factor: float = Field(default=1, ge=1, le=3, allow_inf_nan=False)
+
+
 @router.post("/v1/depot/dispatch")
-def assign(a=Depends(user)):
+def assign(a=Depends(user), options: PlanOptions | None = None):
     require(a, "dispatch")
     with Session.begin() as s:
         d = s.get(Depot, a.depot, with_for_update=True)
@@ -283,7 +300,20 @@ def assign(a=Depends(user)):
         free = [driver for driver in active_drivers(s, a.depot) if driver not in busy]
         if not free or not jobs:
             raise HTTPException(409, "Need a free driver and packed orders")
-        config = dict(vans=len(free), bays=2, shift_end=10800, load_setup=60, load_rate=45)
+        from .routing import depot_config, RoutingError
+
+        factor = options.traffic_factor if options else 1.0
+        try:
+            config = dict(
+                vans=len(free),
+                bays=2,
+                shift_end=10800,
+                load_setup=60,
+                load_rate=45,
+                **depot_config(factor),
+            )
+        except RoutingError as exc:
+            raise HTTPException(503, str(exc)) from exc
         # A booking is copied to each loaded order. Deduplicate by bay and interval.
         config["booked_bays"] = {
             (
@@ -306,6 +336,7 @@ def assign(a=Depends(user)):
                 o = rows[stop["ref"]]
                 o.update(
                     driver=free[route["van"]],
+                    traffic_factor=factor,
                     bay=route["bay"],
                     load_start=(stamp + timedelta(seconds=route["load_start"])).isoformat(),
                     depart=(stamp + timedelta(seconds=route["depart"])).isoformat(),
@@ -331,6 +362,12 @@ def overview(a=Depends(user)):
     from .warehouse import DEPOT
     from .identity import Organisation, active_drivers, Identity
     from .tracking import positions
+    from .routing import depot_mode, RoutingError
+
+    try:
+        mode = depot_mode()
+    except RoutingError as exc:
+        raise HTTPException(503, str(exc)) from exc
 
     with Session() as s:
         d = s.get(Depot, a.depot)
@@ -343,6 +380,7 @@ def overview(a=Depends(user)):
             organisation=org.name if org else "Münster demo",
             can_manage=isinstance(a, Identity) and a.admin,
             positions=positions(s, a.depot),
+            routing_mode=mode,
         )
 
 
@@ -360,3 +398,26 @@ def driver_workspace():
     from pathlib import Path
 
     return FileResponse(Path(__file__).parent / "ops_dist" / "index.html")
+
+
+@router.get("/v1/depot/routes/{driver}/geometry")
+def route_geometry(driver: str, a=Depends(user)):
+    require(a, "dispatch")
+    from .routing import depot_mode, road_geometry, RoutingError
+    from .warehouse import DEPOT
+
+    try:
+        if depot_mode() != "osrm":
+            raise HTTPException(409, "Enable OSRM to load road geometry")
+        with Session() as s:
+            d = s.get(Depot, a.depot)
+            rows = sorted(
+                (o for o in d.orders if o.get("driver") == driver and o["state"] == "assigned"),
+                key=lambda o: o["position"],
+            )
+            if not rows:
+                raise HTTPException(404, "No assigned stops for this driver")
+            points = [DEPOT, *(STOPS[o["stop"] - 1] for o in rows)]
+        return dict(points=road_geometry(points))
+    except RoutingError as exc:
+        raise HTTPException(503, str(exc)) from exc

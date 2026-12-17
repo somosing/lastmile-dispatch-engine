@@ -6,3 +6,7 @@ __pycache__
 *.jsonl
 data/
 *.log
+frontend/node_modules
+frontend/*.tsbuildinfo
+.env
+.env.*

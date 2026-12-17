@@ -214,3 +214,44 @@ def test_location_staleness_and_retention(call, monkeypatch):
         tracking.purge(s, stamp + tracking.RETENTION_SECONDS + 1)
     with call.sessions() as s:
         assert not s.query(tracking.Position).all()
+
+
+def test_forecast_permissions_and_input(call):
+    call("customer-1", "/forecast-demo", status=403)
+    result = call("dispatch-1", "/forecast-demo")
+    assert len(result["hours"]) == 24
+    call("dispatch-1", "/forecast", dict(history=[], hours=24, rate=4), 422)
+
+
+def test_depot_uses_road_matrix_and_fails_closed(call, monkeypatch):
+    from unittest.mock import patch
+    from io import BytesIO
+    import json
+    from uuid import uuid4
+
+    monkeypatch.setenv("DEPOT_ROUTING", "osrm")
+    call("customer-1", "/orders", dict(key=str(uuid4()), stop=1, crates=5))
+    for version, action in enumerate(["pick", "pack"], 1):
+        call("warehouse-1", "/orders/MS-1001", dict(version=version, action=action))
+    with patch("dispatch_engine.routing.urlopen", side_effect=TimeoutError):
+        call("dispatch-1", "/dispatch", {}, 503)
+    assert call("dispatch-1")["orders"][0]["state"] == "packed"
+    matrix = [[0 if i == j else 60 for j in range(6)] for i in range(6)]
+
+    def response(url, **kwargs):
+        data = (
+            dict(code="Ok", distances=matrix, durations=matrix)
+            if "/table/" in url
+            else dict(
+                code="Ok",
+                routes=[dict(geometry=dict(coordinates=[[7.63, 51.96], [7.636, 51.965]]))],
+            )
+        )
+        return BytesIO(json.dumps(data).encode())
+
+    with patch("dispatch_engine.routing.urlopen", side_effect=response):
+        result = call("dispatch-1", "/dispatch", {})
+        driver = result["orders"][0]["driver"]
+        assert call("dispatch-1", "/overview")["routing_mode"] == "osrm"
+        assert len(call("dispatch-1", f"/routes/{driver}/geometry")["points"]) == 2
+        call("customer-1", f"/routes/{driver}/geometry", status=403)

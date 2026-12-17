@@ -349,7 +349,8 @@
       return x;
     }
     async function run(fn, background = false) {
-      if (busy) return;
+      if (background && busy) return;
+      while (busy) await new Promise((resolve) => setTimeout(resolve, 30));
       busy = true;
       if (!background) $("error").textContent = "";
       try {

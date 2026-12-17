@@ -31,6 +31,9 @@ if __name__ == "__main__":
     mode.add_argument("--rotate", action="store_true", help="Replace every key in one depot")
     mode.add_argument("--seed", action="store_true", help="Create a new depot with sample orders")
     args = parser.parse_args()
+    from .security import mode
+    if mode() != "local":
+        parser.error("Demo credentials are disabled outside local mode")
     try:
         keys = rotate(getpass("Current dispatch key: ")) if args.rotate else depot.provision()
     except ValueError as exc:

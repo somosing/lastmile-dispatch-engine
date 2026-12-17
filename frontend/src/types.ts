@@ -35,6 +35,7 @@ export type Point = [number, number];
 export type Overview = {
   organisation: string;
   can_manage: boolean;
+  routing_mode: "approximate" | "osrm";
   positions: {
     driver: string;
     lat: number;

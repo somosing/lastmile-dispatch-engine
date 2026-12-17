@@ -1,15 +1,29 @@
 """Supply the output of the demo_depot command on stdin."""
 
 import sys, os
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 keys = dict(line.split() for line in sys.stdin if line.strip())
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
 
     def click(page, label):
-        page.get_by_role("button", name=label, exact=True).first.click(timeout=4000)
-        page.wait_for_function("!busy")
+        post = label in {
+            "Place order",
+            "Start picking",
+            "Confirm packed",
+            "Plan & assign",
+            "Customer absent",
+            "Authorize retry",
+            "Delivered",
+            "Request return",
+            "Confirm crates received",
+        }
+        with page.expect_response(
+            lambda r: "/v1/depot" in r.url and r.request.method == ("POST" if post else "GET")
+        ) as response:
+            page.get_by_role("button", name=label, exact=True).first.click(timeout=10000)
+        assert response.value.ok, response.value.status
         assert not page.locator("#error").inner_text(), page.locator("#error").inner_text()
 
     def login(role):
@@ -33,7 +47,7 @@ with sync_playwright() as pw:
     click(r, "Refresh")
     click(r, "Delivered")
     click(c, "Refresh")
-    assert c.locator(".chip").inner_text() == "delivered"
+    expect(c.locator(".chip")).to_have_text("delivered")
     click(c, "Place order")
     click(w, "Refresh")
     click(w, "Start picking")
@@ -43,16 +57,16 @@ with sync_playwright() as pw:
     click(r, "Refresh")
     click(r, "Customer absent")
     click(d, "Refresh")
-    assert "Needs attention · 1" in d.locator("#overview").inner_text()
+    expect(d.locator("#overview")).to_contain_text("Needs attention · 1")
     assert d.evaluate("document.documentElement.scrollWidth<=innerWidth")
     click(care, "Refresh")
     click(care, "Request return")
     click(w, "Refresh")
     click(w, "Confirm crates received")
     click(c, "Refresh")
-    assert c.locator(".chip").last.inner_text() == "returned"
+    expect(c.locator(".chip").last).to_have_text("returned")
     click(d, "Day simulation")
-    assert d.locator(".bars").count() == 10
+    expect(d.locator(".bars")).to_have_count(10)
     assert d.evaluate("document.documentElement.scrollWidth<=innerWidth")
     d.set_viewport_size({"width": 1080, "height": 920})
     if os.getenv("DAY_SCREENSHOT"):

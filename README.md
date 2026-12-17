@@ -1,5 +1,13 @@
 # LastMile Dispatch Engine
 
+## Kubernetes deployment
+
+[Deploy the API and workers with Helm](docs/deployment.md). The managed profile restricts legacy routes and protects operator endpoints. The chart needs external PostgreSQL, Redis and runtime secrets.
+
+## Demand planning and road routing
+
+[Run the forecast and optional OSRM road planner](docs/forecast-and-roads.md). Compare hourly demand predictions against a previous-day baseline and test travel-time scenarios.
+
 ## Driver app and tracking
 
 [Try the mobile driver workspace](docs/driver-tracking.md). Drivers can voluntarily share their latest position with dispatch during active deliveries.

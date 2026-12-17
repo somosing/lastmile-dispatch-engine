@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Icon } from "./icons";
 import { RouteMap } from "./RouteMap";
 import { Driver } from "./Driver";
+import { Forecast } from "./Forecast";
 import { identityRequest } from "./auth";
 import { Organisation, PasswordDialog } from "./Organisation";
 import { closed, labels, risk, time } from "./types";
@@ -17,10 +18,19 @@ class RequestError extends Error {
     super(message);
   }
 }
-async function request(key: string, path: string, post = false) {
+async function request(
+  key: string,
+  path: string,
+  post = false,
+  body?: unknown,
+) {
   const res = await fetch("/v1/depot" + path, {
     method: post ? "POST" : "GET",
-    headers: { Authorization: "Bearer " + key },
+    headers: {
+      Authorization: "Bearer " + key,
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
   });
   if (!res.ok) {
@@ -32,12 +42,19 @@ async function request(key: string, path: string, post = false) {
   }
   return res.json();
 }
-type Tab = "Overview" | "Orders" | "Warehouse" | "Exceptions" | "Organisation";
+type Tab =
+  | "Overview"
+  | "Orders"
+  | "Warehouse"
+  | "Exceptions"
+  | "Organisation"
+  | "Forecast";
 const tabs: { name: Tab; icon: string }[] = [
   { name: "Overview", icon: "grid" },
   { name: "Orders", icon: "box" },
   { name: "Warehouse", icon: "warehouse" },
   { name: "Exceptions", icon: "alert" },
+  { name: "Forecast", icon: "clock" },
 ];
 const titles: Record<Tab, string> = {
   Overview: "Operations overview",
@@ -45,6 +62,7 @@ const titles: Record<Tab, string> = {
   Warehouse: "Warehouse workload",
   Exceptions: "Delivery exceptions",
   Organisation: "Organisation settings",
+  Forecast: "Demand & staffing",
 };
 function Stat({
   icon,
@@ -85,41 +103,48 @@ function App() {
   const [filter, setFilter] = useState("all");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [traffic, setTraffic] = useState("1");
   const [updated, setUpdated] = useState<number>(Date.now());
   const [now, setNow] = useState(Date.now());
   const generation = useRef(0);
   const inFlight = useRef(false);
-  const refresh = useCallback(async (credential: string, dispatch = false) => {
-    const token = generation.current;
-    while (inFlight.current) {
-      await new Promise((resolve) => window.setTimeout(resolve, 50));
-      if (token !== generation.current) return;
-    }
-    inFlight.current = true;
-    try {
-      if (dispatch) await request(credential, "/dispatch", true);
-      const next: Overview = await request(credential, "/overview");
-      if (token === generation.current) {
-        setData(next);
-        setUpdated(Date.now());
-        setError("");
+  const refresh = useCallback(
+    async (credential: string, dispatch = false, factor = 1) => {
+      const token = generation.current;
+      while (inFlight.current) {
+        await new Promise((resolve) => window.setTimeout(resolve, 50));
+        if (token !== generation.current) return;
       }
-    } catch (e) {
-      if (token === generation.current) {
-        if (e instanceof RequestError && e.status === 401) {
-          generation.current++;
-          setKey("");
-          setData(undefined);
-          setSelected(undefined);
-          setBusy(false);
-          setError("Session expired. Sign in again.");
-        } else setError(e instanceof Error ? e.message : "Connection failed");
+      inFlight.current = true;
+      try {
+        if (dispatch)
+          await request(credential, "/dispatch", true, {
+            traffic_factor: factor,
+          });
+        const next: Overview = await request(credential, "/overview");
+        if (token === generation.current) {
+          setData(next);
+          setUpdated(Date.now());
+          setError("");
+        }
+      } catch (e) {
+        if (token === generation.current) {
+          if (e instanceof RequestError && e.status === 401) {
+            generation.current++;
+            setKey("");
+            setData(undefined);
+            setSelected(undefined);
+            setBusy(false);
+            setError("Session expired. Sign in again.");
+          } else setError(e instanceof Error ? e.message : "Connection failed");
+        }
+      } finally {
+        inFlight.current = false;
+        if (token === generation.current) setBusy(false);
       }
-    } finally {
-      inFlight.current = false;
-      if (token === generation.current) setBusy(false);
-    }
-  }, []);
+    },
+    [],
+  );
   useEffect(() => {
     if (!key) return;
     const timer = window.setInterval(() => {
@@ -356,12 +381,22 @@ function App() {
             >
               <Icon name="refresh" size={17} /> Refresh
             </button>
+            <select
+              aria-label="Traffic scenario"
+              value={traffic}
+              onChange={(e) => setTraffic(e.target.value)}
+            >
+              <option value="1">Normal · 1×</option>
+              <option value="1.25">Busy · 1.25×</option>
+              <option value="1.5">Heavy · 1.5×</option>
+              <option value="2">Severe · 2×</option>
+            </select>
             <button
               className="primary"
               disabled={busy || count("packed") === 0}
               onClick={() => {
                 setBusy(true);
-                void refresh(key, true);
+                void refresh(key, true, Number(traffic));
               }}
             >
               Plan &amp; assign <Icon name="arrow" size={17} />
@@ -407,7 +442,12 @@ function App() {
         {tab === "Overview" && (
           <>
             <div className="overview-grid">
-              <RouteMap data={data} selected={selected} onSelect={showOrder} />
+              <RouteMap
+                data={data}
+                token={key}
+                selected={selected}
+                onSelect={showOrder}
+              />
               <section className="panel workload">
                 <div className="eyebrow">
                   <Icon name="warehouse" size={15} /> Fulfilment
@@ -511,7 +551,8 @@ function App() {
         {tab === "Organisation" && data.can_manage && (
           <Organisation token={key} />
         )}
-        {tab !== "Overview" && tab !== "Organisation" && (
+        {tab === "Forecast" && <Forecast token={key} />}
+        {tab !== "Overview" && tab !== "Organisation" && tab !== "Forecast" && (
           <section className="panel">
             <div className="panel-head">
               <div>

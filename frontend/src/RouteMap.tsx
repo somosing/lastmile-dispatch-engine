@@ -2,19 +2,50 @@ import { useMemo, useState } from "react";
 import type { Order, Overview, Point } from "./types";
 import { closed } from "./types";
 import { Icon } from "./icons";
+import { identityRequest } from "./auth";
 
 const colors = ["#087d71", "#526cc7", "#be7729"];
 export function RouteMap({
   data,
+  token,
   selected,
   onSelect,
 }: {
   data: Overview;
+  token: string;
   selected?: string;
   onSelect: (ref: string) => void;
 }) {
   const [driver, setDriver] = useState("all");
   const [zoom, setZoom] = useState(1);
+  const [geometry, setGeometry] = useState<{ key: string; points: Point[] }>();
+  const [loading, setLoading] = useState(false);
+  const [routeError, setRouteError] = useState("");
+  const routeKey =
+    driver +
+    ":" +
+    data.board.orders
+      .filter((o) => o.driver === driver && o.state === "assigned")
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+      .map((o) => o.ref)
+      .join(",");
+  async function loadRoad() {
+    setLoading(true);
+    setRouteError("");
+    try {
+      const result = await identityRequest(
+        "/v1/depot/routes/" + driver + "/geometry",
+        token,
+        undefined,
+        "GET",
+      );
+      setGeometry({ key: routeKey, points: result.points });
+    } catch (e) {
+      setRouteError(e instanceof Error ? e.message : "Road route unavailable");
+    } finally {
+      setLoading(false);
+    }
+  }
   const project = useMemo(() => {
     const points = [data.depot, ...data.stops];
     const cos = Math.cos((data.depot[0] * Math.PI) / 180);
@@ -64,6 +95,22 @@ export function RouteMap({
           ))}
         </select>
       </div>
+      {data.routing_mode === "osrm" && (
+        <div className="road-controls">
+          <button
+            disabled={driver === "all" || loading}
+            onClick={() => void loadRoad()}
+          >
+            {loading ? "Loading…" : "Load road route"}
+          </button>
+          <small>Choose a driver to load the planned road geometry.</small>
+        </div>
+      )}
+      {routeError && (
+        <p role="alert" className="error">
+          {routeError}
+        </p>
+      )}
       <div className="map-wrap">
         <svg
           viewBox="0 0 640 330"
@@ -122,7 +169,10 @@ export function RouteMap({
           {groups
             .filter((g) => driver === "all" || driver === g.name)
             .map((g) => {
-              const pts = [[dx, dy], ...g.orders.map(coords)];
+              const pts =
+                geometry?.key === routeKey && driver === g.name
+                  ? geometry.points.map(project)
+                  : [[dx, dy], ...g.orders.map(coords)];
               return (
                 g.orders.length > 0 && (
                   <polyline
@@ -254,7 +304,10 @@ export function RouteMap({
       </div>
       <p className="note">
         Schematic view · lines show planned stop order. Vehicle markers use the
-        latest voluntary driver report. Road geometry is not shown.
+        latest voluntary driver report.{" "}
+        {geometry?.key === routeKey
+          ? "Road geometry is shown for the selected driver."
+          : "Road geometry is not shown."}
       </p>
       {data.positions.length > 0 && (
         <div className="position-list">

@@ -1,0 +1,8 @@
+# Optional road routing for the Münster depot zones.
+services:
+  api:
+    environment:
+      DEPOT_ROUTING: osrm
+  osrm:
+    volumes:
+      - ./data/osrm-depot:/data:ro

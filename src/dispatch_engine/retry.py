@@ -7,8 +7,8 @@ from .warehouse import DEPOT, SERVICE
 STOPS = [(51.965, 7.636), (51.973, 7.65), (51.957, 7.666), (51.948, 7.619), (51.953, 7.64)]
 
 
-def itinerary(sequence, target, origin, stamp, wait):
-    legs = travel({})
+def itinerary(sequence, target, origin, stamp, wait, legs=None):
+    legs = legs or travel({})
     point = STOPS[origin - 1]
     at = stamp
     distance = 0
@@ -31,9 +31,10 @@ def itinerary(sequence, target, origin, stamp, wait):
     return at + timedelta(seconds=seconds), distance + metres, stops
 
 
-def insert_retry(remaining, target, origin, stamp, wait):
+def insert_retry(remaining, target, origin, stamp, wait, config=None):
+    legs = travel(config or {})
     options = (
-        itinerary(remaining[:i] + [target] + remaining[i:], target, origin, stamp, wait)
+        itinerary(remaining[:i] + [target] + remaining[i:], target, origin, stamp, wait, legs)
         for i in range(len(remaining) + 1)
     )
     return min((x for x in options if x), key=lambda x: x[:2], default=None)

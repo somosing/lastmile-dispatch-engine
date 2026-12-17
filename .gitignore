@@ -15,3 +15,4 @@ htmlcov/
 data/osrm/
 frontend/node_modules/
 frontend/*.tsbuildinfo
+data/osrm-depot/

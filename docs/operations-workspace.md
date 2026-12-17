@@ -13,7 +13,7 @@ sudo docker compose exec api python -m dispatch_engine.demo_depot --seed
 
 The second command creates a new, isolated depot with synthetic orders. Keep the printed keys private. Open [Operations](http://127.0.0.1:8000/ops), choose **Use demo key** and sign in with the new dispatch key. Open [Role console](http://127.0.0.1:8000/console) in another tab to use the other keys. Each seed creates a separate depot. Existing orders are preserved.
 
-Select a route marker or priority order to inspect its timeline. Filter routes by driver, zoom the map, review warehouse orders and run **Plan & assign**. Updates from other role tabs appear within five seconds. The map shows straight segments between synthetic zones and planned stop order. It can display [voluntary driver position reports](driver-tracking.md). It has no road geometry or traffic data. All times are shown in Berlin time.
+Select a route marker or priority order to inspect its timeline. Filter routes by driver, zoom the map, review warehouse orders and run **Plan & assign**. Updates from other role tabs appear within five seconds. The map shows straight segments between synthetic zones and planned stop order. It can display [voluntary driver position reports](driver-tracking.md). Optional [OSRM road geometry and traffic scenarios](forecast-and-roads.md) are available after graph setup. All times are shown in Berlin time.
 
 ## Development
 

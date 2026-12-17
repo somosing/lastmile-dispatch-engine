@@ -1,0 +1,6 @@
+apiVersion: v2
+name: lastmile
+description: LastMile API, workers and migration for a managed deployment
+type: application
+version: 0.1.0
+appVersion: "0.3.0"

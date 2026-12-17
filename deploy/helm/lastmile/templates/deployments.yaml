@@ -1,0 +1,98 @@
+{{- range $component := list "api" "worker" "relay" }}
+{{- $cfg := index $.Values $component }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lastmile.name" $ }}-{{ $component }}
+  labels:
+    {{- include "lastmile.labels" $ | nindent 4 }}
+spec:
+  {{- if or (ne $component "api") (not $.Values.api.autoscaling.enabled) }}
+  replicas: {{ $cfg.replicas }}
+  {{- end }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels:
+      {{- include "lastmile.labels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+  template:
+    metadata:
+      labels:
+        {{- include "lastmile.labels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $component }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "lastmile.podSecurity" $ | nindent 8 }}
+      containers:
+        - name: {{ $component }}
+          image: {{ include "lastmile.image" $ | quote }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          securityContext:
+            {{- include "lastmile.containerSecurity" $ | nindent 12 }}
+          {{- if eq $component "worker" }}
+          command: ["celery", "-A", "dispatch_engine.worker:app", "worker", "--loglevel=INFO", "--concurrency={{ $.Values.worker.concurrency }}"]
+          {{- else if eq $component "relay" }}
+          command: ["python", "-m", "dispatch_engine.worker"]
+          {{- else }}
+          command: ["uvicorn", "dispatch_engine.api:app", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - name: http
+              containerPort: 8000
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          {{- end }}
+          env:
+            {{- include "lastmile.databaseEnv" $ | nindent 12 }}
+            - name: HOME
+              value: /tmp
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            {{- if $.Values.otelEndpoint }}
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ $.Values.otelEndpoint | quote }}
+            - name: OTEL_SERVICE_NAME
+              value: dispatch-{{ $component }}
+            {{- end }}
+            {{- if eq $component "api" }}
+            - name: DEPLOYMENT_MODE
+              value: managed
+            - name: DISPATCH_SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.runtimeSecret | quote }}
+                  key: DISPATCH_SERVICE_TOKEN
+            - name: ALLOWED_HOSTS
+              value: {{ join "," (concat $.Values.allowedHosts (list (printf "%s-api" (include "lastmile.name" $))) (list $.Values.ingress.host)) | quote }}
+            - name: DEPOT_ROUTING
+              value: {{ $.Values.routingMode | quote }}
+            {{- if eq $.Values.routingMode "osrm" }}
+            - name: OSRM_URL
+              value: {{ required "osrmUrl is required for osrm routing" $.Values.osrmUrl | quote }}
+            {{- else if $.Values.osrmUrl }}
+            - name: OSRM_URL
+              value: {{ $.Values.osrmUrl | quote }}
+            {{- end }}
+            {{- end }}
+          resources:
+            {{- toYaml $cfg.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

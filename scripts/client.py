@@ -12,6 +12,8 @@ PATH = '/v1/dispatch/batches'
 
 def call(path, body=None, key=None):
     headers = {'Content-Type': 'application/json'}
+    if path.startswith('/v1/dispatch/') and os.getenv('DISPATCH_SERVICE_TOKEN'):
+        headers['Authorization'] = 'Bearer ' + os.environ['DISPATCH_SERVICE_TOKEN']
     if key is not None:
         headers['Idempotency-Key'] = key
     req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None, headers=headers)

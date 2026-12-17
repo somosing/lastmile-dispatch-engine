@@ -33,6 +33,10 @@ with sync_playwright() as pw:
     page.locator("tbody button").first.click()
     assert page.get_by_role("dialog").is_visible()
     page.get_by_label("Close order details").click()
+    page.get_by_role("button", name="Forecast", exact=True).click()
+    page.get_by_role("heading", name="Hourly demand forecast").wait_for()
+    page.get_by_role("heading", name="Demand by hour").wait_for()
+    assert page.locator(".forecast-bar").count() == 24
     page.get_by_role("button", name="Warehouse", exact=True).click()
     assert page.get_by_role("table").is_visible()
     page.get_by_role("button", name="Plan & assign").click()

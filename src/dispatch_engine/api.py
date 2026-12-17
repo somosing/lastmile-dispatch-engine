@@ -146,3 +146,40 @@ app.include_router(identity_router)
 
 from .tracking import router as tracking_router
 app.include_router(tracking_router)
+from .forecast import router as forecast_router
+app.include_router(forecast_router)
+
+
+@app.middleware("http")
+async def deployment_boundary(request: Request, call_next):
+    from .security import allowed_host, configured, mode, service_token_valid
+    from fastapi.responses import JSONResponse, RedirectResponse
+
+    path = request.url.path
+    if mode() != "local":
+        if path != "/health/live" and not configured():
+            return JSONResponse({"detail": "Deployment configuration unavailable"}, status_code=503)
+        if path not in ("/health/live", "/health/ready") and not allowed_host(request.url.hostname or ""):
+            return JSONResponse({"detail": "Host not allowed"}, status_code=400)
+        public = ("/v1/auth/", "/v1/organisation/", "/v1/depot/", "/ops-assets/")
+        exact = ("/ops", "/driver", "/console", "/v1/depot", "/health/live", "/health/ready", "/metrics", "/")
+        if path not in exact and not path.startswith(public) and not path.startswith("/v1/dispatch/"):
+            return JSONResponse({"detail": "Not found"}, status_code=404)
+        if (path == "/metrics" or path.startswith("/v1/dispatch/")) and not service_token_valid(
+            request.headers.get("Authorization", "")
+        ):
+            return JSONResponse({"detail": "Service credential required"}, status_code=401)
+        if path == "/":
+            return RedirectResponse("/ops")
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "geolocation=(self)"
+    if path in ("/ops", "/driver", "/console"):
+        scripts = "'self' 'unsafe-inline'" if path == "/console" else "'self'"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src " + scripts +
+            "; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
+            "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+        )
+    return response

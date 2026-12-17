@@ -1,0 +1,12 @@
+{{- if or .Values.api.autoscaling.enabled (gt (int .Values.api.replicas) 1) }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "lastmile.name" . }}-api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "lastmile.labels" . | nindent 6 }}
+      app.kubernetes.io/component: api
+{{- end }}

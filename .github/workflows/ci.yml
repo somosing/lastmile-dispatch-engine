@@ -68,3 +68,13 @@ jobs:
         run: docker compose logs --no-color --tail=100
       - if: always()
         run: docker compose down -v
+
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.18.6
+      - run: helm lint --strict deploy/helm/lastmile
+      - run: helm template test deploy/helm/lastmile --set ingress.enabled=true,ingress.host=dispatch.example.test,ingress.tlsSecret=dispatch-tls,api.autoscaling.enabled=true > /tmp/lastmile.yaml

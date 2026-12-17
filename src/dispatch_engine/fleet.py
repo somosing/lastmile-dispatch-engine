@@ -196,6 +196,13 @@ def travel(config):
     cache = {}
 
     def legs(a, b):
+        if "leg_matrix" in config:
+            from .routing import RoutingError
+
+            try:
+                return config["leg_matrix"][a, b]
+            except KeyError as exc:
+                raise RoutingError("Missing road leg in planning matrix") from exc
         if (a, b) not in cache:
             distance = distance_m(a, b, 1.35)
             cache[a, b] = distance, round(distance * 3.6 / config.get("speed_kmh", 25))

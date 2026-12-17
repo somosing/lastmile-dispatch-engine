@@ -134,3 +134,13 @@ def test_password_storage_and_login_lock(env):
         login("admin@depot.test", "wrong password", 401)
     login("admin@depot.test", PASSWORD, 401)
     login("missing@depot.test", PASSWORD, 401)
+
+
+def test_managed_organisation_login(env, monkeypatch):
+    req, login, _ = env
+    monkeypatch.setenv("DEPLOYMENT_MODE", "managed")
+    monkeypatch.setenv("ALLOWED_HOSTS", "testserver")
+    monkeypatch.setenv("DISPATCH_SERVICE_TOKEN", "y" * 48)
+    identity.create_organisation("Managed depot", "admin@managed.test", "a long test password")
+    token = login("admin@managed.test")
+    assert req("GET", "/v1/depot/overview", token)["can_manage"]
