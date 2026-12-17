@@ -1,5 +1,9 @@
 # LastMile Dispatch Engine
 
+## Driver app and tracking
+
+[Try the mobile driver workspace](docs/driver-tracking.md). Drivers can voluntarily share their latest position with dispatch during active deliveries.
+
 ## Organisation access
 
 [Create an organisation and individual accounts](docs/organisation-access.md). Administrators manage members and roles from the dispatcher workspace. The local prototype supports revocable sessions and password changes.

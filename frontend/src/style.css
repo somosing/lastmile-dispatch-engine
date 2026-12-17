@@ -724,3 +724,44 @@ dd {
   gap: 10px;
   margin-top: 14px;
 }
+.driver-page {
+  max-width: 650px;
+  margin: auto;
+  padding: 18px;
+}
+.driver-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.driver-header .brand {
+  padding: 0;
+}
+.driver-page .panel {
+  margin-top: 16px;
+}
+.driver-page .panel > button {
+  margin-top: 12px;
+}
+.driver-stop {
+  border-top: 1px solid #dce5e7;
+  padding: 16px 0;
+}
+.driver-stop p {
+  margin: 8px 0;
+  color: #536b72;
+}
+.driver-stop button {
+  margin: 4px 8px 4px 0;
+  min-height: 44px;
+}
+.position-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  color: #48646c;
+  font-size: 12px;
+  margin-top: 8px;
+}

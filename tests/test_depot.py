@@ -8,11 +8,13 @@ from dispatch_engine.day import replay
 
 @pytest.fixture
 def call(tmp_path, monkeypatch):
-    from dispatch_engine import api, depot
+    from dispatch_engine import api, depot, tracking
 
     engine = create_engine(f"sqlite:///{tmp_path / 'roles.db'}")
     depot.Base.metadata.create_all(engine)
-    monkeypatch.setattr(depot, "Session", sessionmaker(engine, expire_on_commit=False))
+    sessions = sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(depot, "Session", sessions)
+    monkeypatch.setattr(tracking, "Session", sessions)
     keys = depot.provision()
     keys["outside"] = depot.provision()["dispatch-1"]
     with TestClient(api.app) as client:
@@ -25,8 +27,16 @@ def call(tmp_path, monkeypatch):
                 json=body,
             )
             assert r.status_code == status, r.text
-            return r.json()
+            return r.json() if r.content else None
 
+        def remove(name):
+            r = client.delete(
+                "/v1/depot/location", headers={"Authorization": "Bearer " + keys[name]}
+            )
+            assert r.status_code == 204, r.text
+
+        request.remove = remove
+        request.sessions = sessions
         request.keys = keys
         yield request
     engine.dispose()
@@ -166,3 +176,41 @@ def test_overview_and_seed(call):
     call("customer-1", "/overview", status=403)
     call("driver-1", "/overview", status=403)
     call("outside", "/overview")
+
+
+def test_location_is_scoped_and_removed_when_work_ends(call, monkeypatch):
+    from dispatch_engine import tracking
+
+    location = dict(lat=51.96, lon=7.63, accuracy=20)
+    call("driver-1", "/location", location, 409)
+    call("customer-1", "/location", location, 403)
+    call("driver-1", "/location", dict(location, lat=91), 422)
+    path, _ = missed(call)
+    call("driver-1", "/location", location, 204)
+    positions = call("dispatch-1", "/overview")["positions"]
+    assert len(positions) == 1 and positions[0]["driver"] == "driver-1"
+    assert not call("outside", "/overview")["positions"]
+    call("customer-1", "/overview", status=403)
+    call.remove("driver-1")
+    assert not call("dispatch-1", "/overview")["positions"]
+    call("driver-1", "/location", location, 204)
+    call("care-1", path, dict(action="retry", version=5))
+    call("driver-1", path, dict(action="deliver", version=6))
+    assert not call("dispatch-1", "/overview")["positions"]
+
+
+def test_location_staleness_and_retention(call, monkeypatch):
+    from dispatch_engine import tracking
+    from time import time
+
+    missed(call)
+    call("driver-1", "/location", dict(lat=51.96, lon=7.63, accuracy=20), 204)
+    stamp = int(time())
+    monkeypatch.setattr(tracking, "time", lambda: stamp + tracking.FRESH_SECONDS + 1)
+    assert call("dispatch-1", "/overview")["positions"][0]["stale"]
+    monkeypatch.setattr(tracking, "time", lambda: stamp + tracking.VISIBLE_SECONDS + 1)
+    assert not call("dispatch-1", "/overview")["positions"]
+    with call.sessions.begin() as s:
+        tracking.purge(s, stamp + tracking.RETENTION_SECONDS + 1)
+    with call.sessions() as s:
+        assert not s.query(tracking.Position).all()

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Icon } from "./icons";
 import { RouteMap } from "./RouteMap";
+import { Driver } from "./Driver";
 import { identityRequest } from "./auth";
 import { Organisation, PasswordDialog } from "./Organisation";
 import { closed, labels, risk, time } from "./types";
@@ -315,6 +316,9 @@ function App() {
           <b>
             <Icon name="pin" size={16} /> {data.organisation}
           </b>
+          <a href="/driver">
+            Driver app <Icon name="arrow" size={15} />
+          </a>
           <a href="/console">
             Role console <Icon name="arrow" size={15} />
           </a>
@@ -657,4 +661,6 @@ function OrderDetail({
     </dialog>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  window.location.pathname === "/driver" ? <Driver /> : <App />,
+);

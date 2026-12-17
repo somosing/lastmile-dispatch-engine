@@ -143,3 +143,6 @@ app.mount("/ops-assets", StaticFiles(directory=Path(__file__).parent / "ops_dist
 
 from .identity import router as identity_router
 app.include_router(identity_router)
+
+from .tracking import router as tracking_router
+app.include_router(tracking_router)

@@ -240,6 +240,16 @@ def change(ref: str, body: Change, a=Depends(user)):
             d.stock += o["crates"]
         record(o, state, a, stamp)
         d.orders = rows
+        if o.get("driver") and not any(
+            x.get("driver") == o["driver"] and x["state"] in ("assigned", "absent", "returning")
+            for x in rows
+        ):
+            from sqlalchemy import delete
+            from .tracking import Position
+
+            s.execute(
+                delete(Position).where(Position.depot == a.depot, Position.driver == o["driver"])
+            )
         return view(d, a)
 
 
@@ -320,6 +330,7 @@ def overview(a=Depends(user)):
     require(a, "dispatch")
     from .warehouse import DEPOT
     from .identity import Organisation, active_drivers, Identity
+    from .tracking import positions
 
     with Session() as s:
         d = s.get(Depot, a.depot)
@@ -331,11 +342,20 @@ def overview(a=Depends(user)):
             drivers=active_drivers(s, a.depot),
             organisation=org.name if org else "Münster demo",
             can_manage=isinstance(a, Identity) and a.admin,
+            positions=positions(s, a.depot),
         )
 
 
 @router.get("/ops", include_in_schema=False)
 def operations_workspace():
+    from fastapi.responses import FileResponse
+    from pathlib import Path
+
+    return FileResponse(Path(__file__).parent / "ops_dist" / "index.html")
+
+
+@router.get("/driver", include_in_schema=False)
+def driver_workspace():
     from fastapi.responses import FileResponse
     from pathlib import Path
 

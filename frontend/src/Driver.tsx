@@ -1,0 +1,349 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { identityRequest } from "./auth";
+import { labels, time } from "./types";
+import type { Board, Order } from "./types";
+import { Icon } from "./icons";
+
+async function depotRequest(
+  token: string,
+  path = "",
+  body?: unknown,
+  method = "GET",
+) {
+  return identityRequest("/v1/depot" + path, token, body, method);
+}
+
+export function Driver() {
+  const [token, setToken] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [demoKey, setDemoKey] = useState("");
+  const [demo, setDemo] = useState(false);
+  const [board, setBoard] = useState<Board>();
+  const [sharing, setSharing] = useState(false);
+  const [locationStatus, setLocationStatus] = useState("Location off");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const watch = useRef<number | undefined>(undefined);
+  const pending = useRef<Promise<void>>(Promise.resolve());
+  const lastSent = useRef(0);
+  const generation = useRef(0);
+  const work =
+    board?.orders.filter((o) =>
+      ["assigned", "absent", "returning"].includes(o.state),
+    ) ?? [];
+  const stopSharing = useCallback(async (credential: string) => {
+    generation.current++;
+    if (watch.current !== undefined)
+      navigator.geolocation.clearWatch(watch.current);
+    watch.current = undefined;
+    setSharing(false);
+    setLocationStatus("Location off");
+    await pending.current.catch(() => {});
+    if (credential) {
+      try {
+        await depotRequest(credential, "/location", undefined, "DELETE");
+      } catch {
+        setError(
+          "Could not clear the last position. It will become stale automatically.",
+        );
+      }
+    }
+  }, []);
+  useEffect(() => {
+    if (!token) return;
+    let live = true;
+    const poll = async () => {
+      try {
+        const next: Board = await depotRequest(token);
+        if (live) setBoard(next);
+      } catch (e) {
+        if (live) setError(e instanceof Error ? e.message : "Refresh failed");
+      }
+    };
+    const timer = window.setInterval(() => void poll(), 5000);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [token]);
+  const openCount = work.length;
+  useEffect(() => {
+    if (token && sharing && openCount === 0) void stopSharing(token);
+  }, [token, sharing, openCount, stopSharing]);
+  useEffect(() => {
+    if (!token || !sharing) return;
+    const onHide = () => {
+      if (watch.current !== undefined)
+        navigator.geolocation.clearWatch(watch.current);
+      generation.current++;
+      void fetch("/v1/depot/location", {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + token },
+        keepalive: true,
+      });
+    };
+    window.addEventListener("pagehide", onHide);
+    return () => window.removeEventListener("pagehide", onHide);
+  }, [token, sharing]);
+  async function login(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    let credential = "";
+    try {
+      credential = demo
+        ? demoKey.trim()
+        : (await identityRequest("/v1/auth/login", "", { email, password }))
+            .token;
+      const me = await identityRequest(
+        "/v1/auth/me",
+        credential,
+        undefined,
+        "GET",
+      );
+      if (me.role !== "driver") throw Error("A driver account is required.");
+      const next: Board = await depotRequest(credential);
+      setToken(credential);
+      setBoard(next);
+      setPassword("");
+      setDemoKey("");
+      setEmail("");
+    } catch (e) {
+      if (credential.startsWith("lm_"))
+        void identityRequest("/v1/auth/logout", credential).catch(() => {});
+      setError(e instanceof Error ? e.message : "Sign in failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+  function startSharing() {
+    if (!navigator.geolocation) {
+      setError("Location is unavailable on this device.");
+      return;
+    }
+    setError("");
+    setSharing(true);
+    setLocationStatus("Requesting location permission…");
+    const id = ++generation.current;
+    lastSent.current = 0;
+    watch.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (id !== generation.current || Date.now() - lastSent.current < 15000)
+          return;
+        lastSent.current = Date.now();
+        const { latitude: lat, longitude: lon, accuracy } = pos.coords;
+        pending.current = depotRequest(
+          token,
+          "/location",
+          { lat, lon, accuracy },
+          "POST",
+        )
+          .then(() => {
+            if (id === generation.current)
+              setLocationStatus(
+                "Sharing · last sent " + time(new Date().toISOString()),
+              );
+          })
+          .catch((e) => {
+            if (id === generation.current) {
+              setError(e.message);
+              void stopSharing(token);
+            }
+          });
+      },
+      (err) => {
+        if (id !== generation.current) return;
+        setError(err.message);
+        void stopSharing(token);
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
+    );
+  }
+  async function signOut() {
+    if (sharing) await stopSharing(token);
+    if (token.startsWith("lm_"))
+      await identityRequest("/v1/auth/logout", token).catch(() => {});
+    setToken("");
+    setBoard(undefined);
+    setError("");
+  }
+  async function change(o: Order, action: "deliver" | "absent") {
+    setBusy(true);
+    setError("");
+    try {
+      setBoard(
+        await depotRequest(
+          token,
+          "/orders/" + o.ref,
+          { version: o.version, action },
+          "POST",
+        ),
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Update failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!board)
+    return (
+      <div className="login-shell">
+        <div className="login-brand">
+          <span className="brand-mark">LM</span>
+          <b>LastMile</b>
+        </div>
+        <div className="login-card">
+          <div className="eyebrow">Driver workspace</div>
+          <h1>Driver sign in</h1>
+          <form onSubmit={login}>
+            {demo ? (
+              <label>
+                Driver key
+                <input
+                  type="password"
+                  required
+                  value={demoKey}
+                  onChange={(e) => setDemoKey(e.target.value)}
+                />
+              </label>
+            ) : (
+              <>
+                <label>
+                  Email
+                  <input
+                    type="email"
+                    autoComplete="username"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Password
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </label>
+              </>
+            )}
+            {error && (
+              <p role="alert" className="error">
+                {error}
+              </p>
+            )}
+            <button className="primary" disabled={busy}>
+              Sign in
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDemo(!demo);
+                setError("");
+              }}
+            >
+              {demo ? "Use email" : "Use demo key"}
+            </button>
+          </form>
+          <a href="/console">Role console →</a>
+        </div>
+      </div>
+    );
+  const assigned = work
+    .filter((o) => o.state === "assigned")
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+  return (
+    <main className="driver-page">
+      <header className="driver-header">
+        <div className="brand">
+          <span className="brand-mark">LM</span>
+          <div>
+            <b>LastMile</b>
+            <small>Driver · {board.name}</small>
+          </div>
+        </div>
+        <button onClick={() => void signOut()}>Sign out</button>
+      </header>
+      <p className="note">
+        Review stops while safely parked. Location sharing works while this page
+        is open.
+      </p>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <section className="panel">
+        <div className="eyebrow">
+          <Icon name="pin" size={15} /> Location
+        </div>
+        <h2>{locationStatus}</h2>
+        <p className="muted">
+          Share your position with dispatch during active deliveries. You can
+          stop at any time.
+        </p>
+        <button
+          className={sharing ? "" : "primary"}
+          disabled={!sharing && !openCount}
+          onClick={() => (sharing ? void stopSharing(token) : startSharing())}
+        >
+          {sharing ? "Stop sharing" : "Share location"}
+        </button>
+        {!openCount && (
+          <p className="note">
+            Location is available when you have an active assignment.
+          </p>
+        )}
+      </section>
+      <section className="panel">
+        <div className="eyebrow">
+          <Icon name="truck" size={15} /> Route
+        </div>
+        <h2>My deliveries</h2>
+        {!work.length && <p className="muted">No active deliveries.</p>}
+        {[...assigned, ...work.filter((o) => o.state !== "assigned")].map(
+          (o) => (
+            <article className="driver-stop" key={o.ref}>
+              <div className="flex-row">
+                <b>
+                  {o.ref} · Zone {o.stop}
+                </b>
+                <span>{labels[o.state]}</span>
+              </div>
+              <p>
+                {o.crates} crates · Due {time(o.due)} · ETA {time(o.eta)}
+              </p>
+              {o.state === "assigned" && o === assigned[0] && (
+                <>
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => void change(o, "deliver")}
+                  >
+                    Confirm delivery
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => void change(o, "absent")}
+                  >
+                    Customer absent
+                  </button>
+                </>
+              )}
+              {o.state === "absent" && (
+                <p className="note">Awaiting Care decision.</p>
+              )}
+              {o.state === "returning" && (
+                <p className="note">Return crates to the warehouse.</p>
+              )}
+            </article>
+          ),
+        )}
+      </section>
+    </main>
+  );
+}

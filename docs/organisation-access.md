@@ -15,7 +15,7 @@ Open the [Role console](http://127.0.0.1:8000/console) in a separate tab. Choose
 
 Passwords use salted scrypt. Sessions use random bearer tokens stored as hashes on the server. They expire after eight hours or 30 minutes without a request. Signing out, disabling a member or changing a password revokes the relevant sessions. Identity changes are recorded in an audit table. A temporary lock follows five failed passwords for the same account.
 
-The browser keeps tokens in memory. Refreshing a tab requires signing in again. Background polling counts as activity. The older demo keys still work for isolated portfolio depots. They cannot manage organisation members.
+The browser keeps tokens in memory. Refreshing a tab requires signing in again. Background polling counts as activity. The mobile [driver app](driver-tracking.md) also supports email sign-in. The older demo keys still work for isolated portfolio depots. They cannot manage organisation members.
 
 ## Deployment limits
 

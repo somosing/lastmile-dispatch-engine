@@ -138,6 +138,27 @@ export function RouteMap({
                 )
               );
             })}
+          {data.positions
+            .filter((p) => driver === "all" || p.driver === driver)
+            .map((p) => {
+              const [x, y] = project([p.lat, p.lon]);
+              if (x < 12 || x > 628 || y < 12 || y > 318) return null;
+              return (
+                <g key={p.driver} transform={`translate(${x},${y})`}>
+                  <title>
+                    {p.driver} · {p.stale ? "Stale" : "Reported"} location ·
+                    accuracy {Math.round(p.accuracy)} m
+                  </title>
+                  <circle
+                    r="16"
+                    fill={p.stale ? "#8b98a5" : "#124caa"}
+                    stroke="white"
+                    strokeWidth="3"
+                  />
+                  <path d="M-9-5H2V5H-9zM2-2H7L10 2V5H2z" fill="white" />
+                </g>
+              );
+            })}
           {data.stops.map((p, i) => {
             const orders = active.filter(
               (o) =>
@@ -232,9 +253,24 @@ export function RouteMap({
         ))}
       </div>
       <p className="note">
-        Schematic view · straight lines show planned stop order. No live GPS or
-        road geometry.
+        Schematic view · lines show planned stop order. Vehicle markers use the
+        latest voluntary driver report. Road geometry is not shown.
       </p>
+      {data.positions.length > 0 && (
+        <div className="position-list">
+          {data.positions
+            .filter((p) => driver === "all" || p.driver === driver)
+            .map((p) => (
+              <span key={p.driver}>
+                <b>{p.driver}</b> · {p.stale ? "Stale" : "Reported"} at{" "}
+                {new Date(p.received * 1000).toLocaleTimeString("en-GB", {
+                  timeZone: "Europe/Berlin",
+                })}{" "}
+                · ±{Math.round(p.accuracy)} m
+              </span>
+            ))}
+        </div>
+      )}
     </section>
   );
 }

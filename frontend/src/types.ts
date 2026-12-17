@@ -35,6 +35,14 @@ export type Point = [number, number];
 export type Overview = {
   organisation: string;
   can_manage: boolean;
+  positions: {
+    driver: string;
+    lat: number;
+    lon: number;
+    accuracy: number;
+    received: number;
+    stale: boolean;
+  }[];
   board: Board;
   depot: Point;
   stops: Point[];
