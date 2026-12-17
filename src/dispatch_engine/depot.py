@@ -20,6 +20,8 @@ from .fleet import plan
 from .retry import STOPS, insert_retry, point_of
 from .day import replay
 from .order_store import read_orders, persist, OrderRow
+from .order_queries import board_orders, history_numbers, delivery_stats, TERMINAL, HISTORY_SIZE
+from fastapi import Query
 
 router = APIRouter()
 
@@ -95,14 +97,16 @@ def record(o, state, a, stamp):
     o["events"] = [*o["events"], dict(state=state, actor=a.name, at=stamp.isoformat())]
 
 
-def view(d, a):
+def serialize_orders(d, a, source):
     from sqlalchemy.orm import object_session
 
-    from .grocery import Product
-
-    handovers = records(object_session(d), d.id) if a.role in ("warehouse", "dispatch") else {}
+    handovers = (
+        records(object_session(d), d.id, [o["ref"] for o in source])
+        if a.role in ("warehouse", "dispatch")
+        else {}
+    )
     orders = []
-    for o in read_orders(d, a):
+    for o in source:
         if not visible(o, a):
             continue
         row = {k: v for k, v in o.items() if k not in ("key", "customer")}
@@ -140,6 +144,14 @@ def view(d, a):
         if a.role in ("care", "driver"):
             row.pop("receipt", None)
         orders.append(row)
+    return orders
+
+
+def view(d, a):
+    from sqlalchemy.orm import object_session
+    from .grocery import Product
+
+    source, cursor = board_orders(d, a)
     return dict(
         name=a.name,
         grocery=bool(
@@ -148,9 +160,25 @@ def view(d, a):
         if a.role == "customer"
         else False,
         role=a.role,
-        orders=orders,
+        orders=serialize_orders(d, a, source),
+        history_before=cursor,
         stock=d.stock if a.role in ("warehouse", "dispatch") else None,
     )
+
+
+@router.get("/v1/depot/history")
+def history(
+    before: int = Query(gt=0), limit: int = Query(default=50, ge=1, le=100), a=Depends(user)
+):
+    with Session() as s:
+        d = s.get(Depot, a.depot)
+        numbers = history_numbers(s, d.id, a, before=before, limit=limit + 1)
+        page = numbers[:limit]
+        source = read_orders(d, a, states=TERMINAL, before=before, limit=limit, newest=True)
+        return dict(
+            orders=serialize_orders(d, a, source),
+            history_before=page[-1] if len(numbers) > limit else None,
+        )
 
 
 @router.get("/console", response_class=HTMLResponse)
@@ -243,13 +271,22 @@ def change(ref: str, body: Change, a=Depends(user)):
     require(a, role)
     with Session.begin() as s:
         d = s.get(Depot, a.depot, with_for_update=True)
-        rows = read_orders(d)
-        versions = {r["ref"]: r["version"] for r in rows}
-        o = next((x for x in rows if x["ref"] == ref and visible(x, a)), None)
+        target = read_orders(d, a, refs=[ref])
+        o = target[0] if target else None
         if not o:
             raise HTTPException(404, "Order unavailable")
         if o["version"] != body.version or o["state"] != expected:
             raise HTTPException(409, "Order changed. Refresh.")
+        rows = [o]
+        if o.get("driver") and (role in ("driver", "care") or body.action == "restock"):
+            from .order_queries import driver_work
+
+            rows.extend(
+                x
+                for x in driver_work(d, o["driver"], latest=body.action in ("retry", "later"))
+                if x["ref"] != ref
+            )
+        versions = {r["ref"]: r["version"] for r in rows}
         stamp = now()
         if body.action == "pack" and "items" in o:
             required = {i["sku"]: i["qty"] for i in o["items"]}
@@ -479,6 +516,7 @@ def overview(a=Depends(user)):
 
         return dict(
             board=view(d, a),
+            delivery_stats=delivery_stats(s, d.id),
             free=available(s, d, read_orders(d, active=True), now()),
             scheduled=settings(s, d)["scheduled"],
             depot=DEPOT,
@@ -561,6 +599,8 @@ def handover(ref: str, body: Cash, a=Depends(user)):
             matched=delta == 0 and actual == expected,
         )
         s.add(Handover(depot=d.id, ref=ref, record=record))
+        row.handover_pending = False
+        row.handover_disputed = not record["matched"]
         return record
 
 
@@ -622,3 +662,28 @@ def replan(driver: str, options: PlanOptions, a=Depends(user)):
             record(job, "assigned", a, stamp)
         persist(d, jobs)
         return dict(stops=len(jobs), distance_m=best[1], planned_return=best[0].isoformat())
+
+
+class Resolution(Input):
+    reason: str = Field(min_length=10, max_length=500)
+
+
+@router.post("/v1/depot/orders/{ref}/resolve-handover")
+def resolve_handover(ref: str, body: Resolution, a=Depends(user)):
+    require(a, "dispatch")
+    with Session.begin() as s:
+        d = s.get(Depot, a.depot, with_for_update=True)
+        row = s.get(OrderRow, (d.id, ref))
+        handover = s.get(Handover, (d.id, ref))
+        if not row or not handover:
+            raise HTTPException(404, "Handover unavailable")
+        if not row.handover_disputed:
+            raise HTTPException(409, "No unresolved discrepancy")
+        if not body.reason.strip() or len(body.reason.strip()) < 10:
+            raise HTTPException(422, "Provide a reason of at least 10 characters")
+        handover.record = dict(
+            handover.record,
+            resolution=dict(actor=a.name, at=now().isoformat(), reason=body.reason.strip()),
+        )
+        row.handover_disputed = False
+        return handover.record

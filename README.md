@@ -2,6 +2,10 @@
 
 **Before upgrading an existing deployment**, read the [0010 maintenance procedure and production readiness review](docs/production-readiness.md).
 
+## Production-style operations
+
+[Upgrade the local stack and review the production-readiness plan](docs/production-operations.md). The live board preserves open work and unresolved handovers while paging completed orders. A reproducible synthetic benchmark compares it with a full-history view.
+
 ## Connected operations
 
 [Upgrade the markt stack and run a complete order](docs/connected-operations.md). Configure driver shifts, vehicle payloads and private address coordinates. Verify packs, replan from GPS, collect cash less Pfand and reconcile the handover.

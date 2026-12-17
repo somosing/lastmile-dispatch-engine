@@ -1,6 +1,6 @@
 from alembic import context
 from dispatch_engine.storage import Base,engine
-from dispatch_engine import depot, delivery, operations, warehouse_api, fleet_api, identity, tracking, grocery, resources  # Register delivery models with Alembic.
+from dispatch_engine import depot, delivery, operations, warehouse_api, fleet_api, identity, tracking, grocery, resources, order_queries  # Register delivery models with Alembic.
 if context.is_offline_mode():
     context.configure(url=str(engine.url),target_metadata=Base.metadata,literal_binds=True)
     with context.begin_transaction(): context.run_migrations()

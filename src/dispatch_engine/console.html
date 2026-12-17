@@ -680,7 +680,7 @@
           '</select></label><label>Crates<input id="qty" type="number" min="1" max="12" value="4" required></label><button class="primary">Place order</button></form><small>Delivery target · within 120 minutes of acceptance</small></section>';
       html +=
         '<div class="grid">' +
-        metric("Orders", orders.length) +
+        metric("Open + recent orders", orders.length) +
         metric("Delivered", n("delivered")) +
         metric("Needs Care", n("absent")) +
         (data.stock !== null ? metric("Free crates", data.stock) : "") +
@@ -738,6 +738,18 @@
             render();
           });
         };
+    }
+    let olderOrders = [], historyCursor;
+    function loadOlder() {
+      const cursor = historyCursor === undefined ? data.history_before : historyCursor;
+      if (!cursor) return;
+      run(async()=>{
+        const page = await api("/history?before=" + cursor);
+        const known = new Set(olderOrders.map(o=>o.ref));
+        olderOrders.push(...page.orders.filter(o=>!known.has(o.ref)));
+        historyCursor = page.history_before;
+        list();
+      });
     }
     let work;
     const picker = $("picker");
@@ -862,7 +874,9 @@
       $("handover").showModal();
     }
     function list() {
-      const { role, orders } = data;
+      const { role } = data;
+      const seen = new Set(data.orders.map(o=>o.ref));
+      const orders = [...data.orders, ...olderOrders.filter(o=>!seen.has(o.ref))];
       let rows = orders.filter((o) => filter === "all" || o.state === filter);
       if (role === "driver") rows.sort((a, b) => a.position - b.position);
       $("list").innerHTML =
@@ -970,6 +984,9 @@
             );
           })
           .join("") || "<section>No matching orders yet.</section>";
+      const cursor = historyCursor === undefined ? data.history_before : historyCursor;
+      if (cursor && ["all","delivered","cancelled","returned"].includes(filter))
+        $("list").insertAdjacentHTML("beforeend", '<button onclick="loadOlder()">Load older orders</button>');
     }
     function change(ref, version, action) {
       run(async () => {

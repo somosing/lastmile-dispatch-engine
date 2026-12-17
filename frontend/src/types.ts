@@ -25,6 +25,7 @@ export type Order = {
     matched: boolean;
     variance: number;
     empties: Record<string, number>;
+    resolution?: { actor: string; at: string; reason: string };
   };
   address?: string;
   items?: {
@@ -54,6 +55,7 @@ export type Board = {
   name: string;
   role: string;
   orders: Order[];
+  history_before: number | null;
   stock: number | null;
 };
 export type Point = [number, number];
@@ -70,6 +72,7 @@ export type Overview = {
     stale: boolean;
   }[];
   board: Board;
+  delivery_stats: { delivered: number; on_time: number };
   depot: Point;
   stops: Point[];
   drivers: string[];

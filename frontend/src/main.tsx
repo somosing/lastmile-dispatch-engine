@@ -101,6 +101,9 @@ function App() {
   const [data, setData] = useState<Overview>();
   const [tab, setTab] = useState<Tab>("Overview");
   const [selected, setSelected] = useState<string>();
+  const [older, setOlder] = useState<Order[]>([]);
+  const [historyBefore, setHistoryBefore] = useState<number | null>();
+  const [historyBusy, setHistoryBusy] = useState(false);
   const [filter, setFilter] = useState("all");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -166,6 +169,9 @@ function App() {
     setData(undefined);
     setError("");
     setSelected(undefined);
+    setOlder([]);
+    setHistoryBefore(undefined);
+    setHistoryBusy(false);
     setTab("Overview");
     setBusy(false);
     setFilter("all");
@@ -279,12 +285,30 @@ function App() {
         </div>
       </div>
     );
-  const orders = data.board.orders;
+  const seen = new Set(data.board.orders.map((o) => o.ref));
+  const orders = [...data.board.orders, ...older.filter((o) => !seen.has(o.ref))];
   const active = orders.filter((o) => !closed(o));
-  const delivered = orders.filter((o) => o.state === "delivered");
-  const ontime = delivered.filter(
-    (o) => Date.parse(o.events.at(-1)!.at) <= Date.parse(o.due),
-  ).length;
+  const delivered = data.delivery_stats.delivered;
+  const ontime = data.delivery_stats.on_time;
+  const cursor = historyBefore === undefined ? data.board.history_before : historyBefore;
+  async function loadHistory() {
+    if (!cursor || historyBusy) return;
+    const generationAtStart = generation.current;
+    setHistoryBusy(true);
+    try {
+      const page = await request(key, "/history?before=" + cursor);
+      if (generationAtStart !== generation.current) return;
+      setOlder((prev) => [...prev, ...page.orders.filter(
+        (o: Order) => !prev.some((x) => x.ref === o.ref)
+      )]);
+      setHistoryBefore(page.history_before);
+    } catch (e) {
+      if (generationAtStart === generation.current)
+        setError(e instanceof Error ? e.message : "History unavailable");
+    } finally {
+      if (generationAtStart === generation.current) setHistoryBusy(false);
+    }
+  }
   const exceptions = active
     .filter((o) => risk(o, now) !== "normal")
     .sort((a, b) => Date.parse(a.due) - Date.parse(b.due));
@@ -414,17 +438,17 @@ function App() {
             icon="box"
             label="Active orders"
             value={active.length}
-            detail={orders.length + " total orders"}
+            detail="All open orders"
           />
           <Stat
             icon="clock"
             label="On-time delivery"
             value={
-              delivered.length
-                ? Math.round((100 * ontime) / delivered.length) + "%"
+              delivered
+                ? Math.round((100 * ontime) / delivered) + "%"
                 : "—"
             }
-            detail={ontime + " of " + delivered.length + " delivered"}
+            detail={ontime + " of " + delivered + " delivered · lifetime"}
           />
           <Stat
             icon="alert"
@@ -554,7 +578,7 @@ function App() {
                 })}
               </div>
             </section>
-            <CashDesk data={data} />
+            <CashDesk data={data} token={key} onResolved={() => void refresh(key)} />
             <section className="panel risk-panel">
               <div className="panel-head">
                 <div>
@@ -653,6 +677,12 @@ function App() {
               </table>
               {!rows.length && <p className="muted">No matching orders.</p>}
             </div>
+            {tab === "Orders" && cursor && (
+              <button disabled={historyBusy} onClick={() => void loadHistory()}>
+                {historyBusy ? "Loading…" : "Load older orders"}
+              </button>
+            )}
+            {tab === "Orders" && <p className="muted">Open work and recent completed orders. Load older orders to extend the history.</p>}
           </section>
         )}
         {changingPassword && (

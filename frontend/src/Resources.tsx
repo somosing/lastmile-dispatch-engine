@@ -332,7 +332,22 @@ export function Resources({ token, data }: { token: string; data: Overview }) {
   );
 }
 
-export function CashDesk({ data }: { data: Overview }) {
+export function CashDesk({ data, token, onResolved }: {
+  data: Overview; token: string; onResolved: () => void;
+}) {
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function resolve(ref: string, reason: string) {
+    setSaving(true);
+    setError("");
+    try {
+      await identityRequest("/v1/depot/orders/" + ref + "/resolve-handover", token, { reason });
+      setNotice("Resolved " + ref);
+      onResolved();
+    } catch (e) { setError((e as Error).message); }
+    finally { setSaving(false); }
+  }
   const rows = data.board.orders.filter((x) => x.receipt);
   if (!rows.length) return null;
   const euro = (c: number) =>
@@ -341,16 +356,18 @@ export function CashDesk({ data }: { data: Overview }) {
   const counted = rows.reduce((n, x) => n + (x.handover?.cents || 0), 0);
   return (
     <section className="panel resources">
-      <div className="eyebrow">Cash on delivery · all orders</div>
+      <div className="eyebrow">Cash on delivery · recent and unresolved</div>
       <h2>
         {euro(counted)} counted / {euro(sum)} reported
       </h2>
       <p>
         {rows.filter((x) => !x.handover).length} pending ·{" "}
-        {rows.filter((x) => x.handover && !x.handover.matched).length}{" "}
+        {rows.filter((x) => x.handover && !x.handover.matched && !x.handover.resolution).length}{" "}
         discrepancies · {euro(rows.reduce((n, x) => n + x.receipt!.credit, 0))}{" "}
         Pfand credited
       </p>
+      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
       <details>
         <summary>Review payments and returns</summary>
         {rows.map((o) => (
@@ -362,8 +379,20 @@ export function CashDesk({ data }: { data: Overview }) {
             {o.handover
               ? o.handover.matched
                 ? "Matched"
-                : "Check variance " + euro(o.handover.variance)
+                : o.handover.resolution ? "Resolved variance " + euro(o.handover.variance) : "Check variance " + euro(o.handover.variance)
               : "Awaiting handover"}{" "}
+            {o.handover && !o.handover.matched && (
+              o.handover.resolution
+                ? <p>Resolved · {o.handover.resolution.reason}</p>
+                : <form onSubmit={e => {
+                    e.preventDefault();
+                    const reason = String(new FormData(e.currentTarget).get("reason"));
+                    void resolve(o.ref, reason);
+                  }}>
+                    <label>Resolution reason<input name="reason" minLength={10} maxLength={500} required /></label>
+                    <button disabled={saving}>Resolve discrepancy</button>
+                  </form>
+            )}
             · Expected empties{" "}
             {o.receipt!.empties.map((i) => i.qty + " × " + i.sku).join(", ") ||
               "none"}{" "}

@@ -61,8 +61,17 @@ def settle(d, o, body, stamp):
     )
 
 
-def records(s, depot_id):
-    return {r.ref: r.record for r in s.scalars(select(Handover).where(Handover.depot == depot_id))}
+def records(s, depot_id, refs=None):
+    query = select(Handover).where(Handover.depot == depot_id)
+    if refs is None:
+        return {r.ref: r.record for r in s.scalars(query)}
+    # Large live queues can exceed a database driver's bind-parameter limit.
+    refs = list(refs)
+    result = {}
+    for start in range(0, len(refs), 500):
+        rows = s.scalars(query.where(Handover.ref.in_(refs[start : start + 500])))
+        result.update((r.ref, r.record) for r in rows)
+    return result
 
 
 def outstanding(s, depot_id):
@@ -70,13 +79,8 @@ def outstanding(s, depot_id):
     from .order_store import OrderRow
 
     return s.execute(
-        select(OrderRow.driver, OrderRow.details["vehicle"].as_string())
-        .outerjoin(Handover)
-        .where(
-            OrderRow.depot == depot_id,
-            OrderRow.state == "delivered",
-            OrderRow.details["payment"].as_string() == "cash",
-            Handover.ref.is_(None),
+        select(OrderRow.driver, OrderRow.details["vehicle"].as_string()).where(
+            OrderRow.depot == depot_id, OrderRow.handover_pending.is_(True)
         )
     ).all()
 

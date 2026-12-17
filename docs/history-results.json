@@ -1,0 +1,20 @@
+{
+  "database": "temporary SQLite",
+  "orders": 10000,
+  "runs": 5,
+  "seed": 42,
+  "results": {
+    "full_history": {
+      "rows": 10000,
+      "bytes": 8836698,
+      "p50_ms": 4896.4,
+      "p95_ms": 5386.06
+    },
+    "live_board": {
+      "rows": 448,
+      "bytes": 386161,
+      "p50_ms": 185.12,
+      "p95_ms": 484.5
+    }
+  }
+}

@@ -446,10 +446,13 @@
       node(d, "button", "Schließen").onclick = () => d.close();
       d.showModal();
     }
+    let olderOrders = [], historyCursor;
     async function historyView() {
       const data = await request("depot");
       $("orders").replaceChildren();
-      for (const o of data.orders.reverse().filter((o) => o.items)) {
+      const seen = new Set(data.orders.map(o=>o.ref));
+      const rows = [...data.orders.slice().reverse(), ...olderOrders.filter(o=>!seen.has(o.ref))];
+      for (const o of rows.filter((o) => o.items)) {
         const line = node($("orders"), "article", "");
         node(
           line,
@@ -494,6 +497,20 @@
               report(e);
             }
           };
+      }
+      const cursor = historyCursor === undefined ? data.history_before : historyCursor;
+      if (cursor) {
+        const button = node($("orders"), "button", "Ältere Bestellungen laden");
+        button.onclick = async () => {
+          button.disabled = true;
+          try {
+            const page = await request("depot/history?before=" + cursor);
+            const known = new Set(olderOrders.map(o=>o.ref));
+            olderOrders.push(...page.orders.filter(o=>!known.has(o.ref)));
+            historyCursor = page.history_before;
+            await historyView();
+          } catch(e) { report(e); button.disabled=false; }
+        };
       }
     }
     async function refresh() {

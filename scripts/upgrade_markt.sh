@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Upgrade only an existing, running local markt project from schema 0011/0012.
+# Upgrade only an existing, running local markt project from schema 0011–0013.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
@@ -10,10 +10,13 @@ query() {
 }
 version=$(query dispatch 'select version_num from alembic_version')
 case "$version" in
-  0011|0012) ;;
+  0011|0012|0013) ;;
   *) echo "Unsupported schema $version. See docs/production-readiness.md." >&2; exit 1 ;;
 esac
 "${compose[@]}" build api migrate worker relay
+echo 'Stopping local writers for a consistent upgrade.'
+"${compose[@]}" stop api worker relay
+echo 'If an upgrade step fails, writers remain stopped. Keep the backup and consult the runbook.' >&2
 dir="${HOME}/.local/share/lastmile/backups"
 mkdir -p "$dir"
 backup=$(mktemp "$dir/markt-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")
@@ -31,6 +34,7 @@ query "$scratch" 'select count(*) as restored_orders from depot_orders'
 cleanup_restore
 trap - EXIT
 echo 'Restore verified. Upgrading the local services.'
+"${compose[@]}" run --rm migrate
 "${compose[@]}" up --no-build -d --wait
-test "$(query dispatch 'select version_num from alembic_version')" = 0012
-echo 'Schema 0012 ready. Open http://127.0.0.1:8000/ops'
+test "$(query dispatch 'select version_num from alembic_version')" = 0013
+echo 'Schema 0013 ready. Open http://127.0.0.1:8000/ops'

@@ -28,5 +28,5 @@ This is a feasibility check at acceptance. [Scheduled mode](connected-operations
 1. Configure depot coordinates, service boundaries, address verification, shifts, breaks, vehicle limits and actual picker availability. Validate travel against field data.
 2. Connect a shop or ERP using external order IDs, SKU-level reservations, reliable webhooks, cancellation and reconciliation. Test duplicate and out-of-order events.
 3. Persist trips, load confirmations and return times. Prevent dispatch from invalidating accepted commitments. Add proof of delivery, offline synchronization and customer notifications.
-4. Replace history-wide polling with paginated views. Measure contention, routing outages and queue latency at agreed peak demand. Test backup restore, tenant isolation, access controls and location retention.
+4. [Paginated history and a live work board](production-operations.md) are implemented. Measure contention, routing outages and queue latency at agreed peak demand. Test backup restore, tenant isolation, access controls and location retention.
 5. Deploy to staging with TLS and monitoring. Rehearse rollback and compare plans against historical routes before a supervised pilot. Measure on-time completion, cost per delivery, retries and dispatcher interventions.
