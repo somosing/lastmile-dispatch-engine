@@ -2,6 +2,14 @@
 
 A production-oriented, event-driven Python service for last-mile grocery and beverage delivery planning. It turns a capacitated vehicle-routing model into a durable asynchronous API with optimization benchmarking, route visualization and operational telemetry. Independent portfolio project; no affiliation with or use of proprietary flaschenpost data.
 
+## Multi-vehicle fleet planning
+
+[Open the fleet planning guide](docs/fleet-planning.md) to compare route assignments and reserve shared loading bays. Published routes feed the driver and Care screens.
+
+In 100 synthetic backlogs, the adaptive planner scheduled 777 of 1,838 incoming orders, compared with 727 for first-fit. Intake and fleet constraints account for the remainder. [Experiment details](docs/fleet-planning.md#paired-experiment).
+
+![Fleet route comparison](docs/fleet.png)
+
 ## Shared warehouse scheduling
 
 [Open the warehouse demo guide](docs/shared-warehouse.md) to schedule orders against shared stock, pickers and loading bays, then hand loaded orders to the driver workflow.

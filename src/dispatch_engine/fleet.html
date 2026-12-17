@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LastMile · Fleet planning</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f3f6f7;
+      color: #163239;
+      font: 15px/1.5 system-ui;
+    }
+    header {
+      background: #10373b;
+      color: white;
+    }
+    header > div,
+    main {
+      max-width: 1080px;
+      margin: auto;
+      padding: 20px;
+    }
+    header small {
+      color: #acf3da;
+    }
+    h1 {
+      font-size: clamp(26px, 4vw, 36px);
+      letter-spacing: -1px;
+      margin: 12px 0;
+    }
+    h2 {
+      font-size: 21px;
+      margin: 0 0 10px;
+    }
+    h3 {
+      margin: 10px 0;
+    }
+    small,
+    label {
+      display: block;
+      color: #526b72;
+      font-size: 13px;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      border: 1px solid #cbd9dc;
+      border-radius: 8px;
+      padding: 9px;
+      color: inherit;
+      background: white;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .primary {
+      background: #006b5c;
+      color: white;
+      border-color: #006b5c;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    input[type="number"] {
+      width: 100px;
+    }
+    a {
+      color: #006b5c;
+    }
+    section,
+    article {
+      background: white;
+      border: 1px solid #dae4e6;
+      border-radius: 12px;
+      padding: 16px;
+      margin: 14px 0;
+    }
+    .flex,
+    form,
+    nav {
+      display: flex;
+      align-items: end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .spread {
+      justify-content: space-between;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 10px;
+    }
+    .grid article {
+      margin: 0;
+    }
+    .grid b {
+      display: block;
+      font-size: 24px;
+      font-variant-numeric: tabular-nums;
+    }
+    .tag {
+      background: #dff5e9;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+    #message:not(:empty) {
+      padding: 10px;
+      background: #fff0db;
+      border-radius: 8px;
+    }
+    .scroll {
+      overflow: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+    th,
+    td {
+      padding: 8px;
+      border-bottom: 1px solid #dce5e6;
+    }
+    .lane {
+      display: grid;
+      grid-template-columns: 65px 1fr;
+      gap: 8px;
+      align-items: center;
+      margin: 8px 0;
+    }
+    .track {
+      height: 27px;
+      background: #edf2f3;
+      border-radius: 5px;
+      position: relative;
+      overflow: hidden;
+    }
+    .block {
+      position: absolute;
+      top: 3px;
+      height: 21px;
+      border-radius: 4px;
+      background: #006b5c;
+      color: white;
+      text-align: center;
+      overflow: hidden;
+      font-size: 11px;
+      line-height: 21px;
+    }
+    .van {
+      background: #366c98;
+    }
+    .block.proposed {
+      opacity: 0.68;
+      border: 1px dashed #163239;
+    }
+    .line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-left: 2px solid #d44;
+      z-index: 2;
+    }
+    .route {
+      border-left: 4px solid #006b5c;
+      padding: 8px 12px;
+      margin: 10px 0;
+      background: #f3f6f7;
+    }
+    @media (max-width: 600px) {
+      main,
+      header > div {
+        padding: 12px;
+      }
+      section {
+        padding: 12px;
+      }
+    }
+  </style>
+  <header>
+    <div class="flex spread">
+      <div>
+        <strong>LastMile / Fleet planning</strong
+        ><small>Shared depot · Simulated clock</small>
+      </div>
+      <nav>
+        <a style="color: #acf3da" href="/warehouse">Warehouse</a
+        ><a style="color: #acf3da" href="/operations">Delivery operations</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <h1>Plan the fleet</h1>
+    <p>
+      Assign orders to vans and reserve loading bays. Each route must finish its
+      deliveries within their 120-minute promises and return before shift end.
+    </p>
+    <section>
+      <h2>Depot settings</h2>
+      <form id="create">
+        <label
+          >Crates<input
+            id="stock"
+            type="number"
+            min="1"
+            max="100000"
+            value="120"
+            required
+        /></label>
+        <label
+          >Vans<input
+            id="vans"
+            type="number"
+            min="1"
+            max="3"
+            value="3"
+            required
+        /></label>
+        <label
+          >Pickers<input
+            id="pickers"
+            type="number"
+            min="1"
+            max="20"
+            value="2"
+            required
+        /></label>
+        <label
+          >Loading bays<input
+            id="bays"
+            type="number"
+            min="1"
+            max="20"
+            value="2"
+            required
+        /></label>
+        <button class="primary">Create fleet board</button>
+      </form>
+    </section>
+    <div id="message" role="status"></div>
+    <div id="content"></div>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let id = location.hash.slice(1),
+      board = null,
+      preview = null,
+      busy = false;
+    const mins = (s) => (s / 60).toFixed(1) + " min";
+    const km = (m) => (m / 1000).toFixed(2) + " km";
+    const esc = (s) =>
+      String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+    async function api(path, body) {
+      const r = await fetch("/v1/fleets" + path, {
+        method: body ? "POST" : "GET",
+        headers: {
+          Authorization: "Bearer demo-care-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      const x = await r.json();
+      if (!r.ok)
+        throw Error(
+          typeof x.detail === "string" ? x.detail : "Check input values",
+        );
+      return x;
+    }
+    async function run(fn) {
+      if (busy) return;
+      busy = true;
+      $("message").textContent = "";
+      try {
+        await fn();
+      } catch (e) {
+        $("message").textContent = e.message;
+      } finally {
+        busy = false;
+      }
+    }
+    function metric(k, v) {
+      return "<article><small>" + k + "</small><b>" + v + "</b></article>";
+    }
+    function button(label, fn, primary = false) {
+      return (
+        '<button type="button" class="' +
+        (primary ? "primary" : "") +
+        '" onclick="' +
+        fn +
+        '">' +
+        label +
+        "</button>"
+      );
+    }
+    async function update(path, body = {}) {
+      board = await api("/" + id + "/" + path, {
+        version: board.version,
+        ...body,
+      });
+      preview = null;
+      render();
+    }
+    function refreshBoard() {
+      run(async () => {
+        board = await api("/" + id);
+        preview = null;
+        render();
+      });
+    }
+    function render() {
+      if (!board) return;
+      const pending = board.orders.filter(
+        (o) => o.decision === "accepted" && !o.trip_id,
+      );
+      const rejected = board.orders.filter((o) => o.decision === "rejected");
+      let html =
+        '<div class="grid">' +
+        metric("Simulated time", mins(board.clock)) +
+        metric("Stock left", board.available) +
+        metric("Unassigned", pending.length) +
+        metric("Rejected", rejected.length) +
+        "</div><p>" + button("Refresh board", "refreshBoard()") + "</p>";
+      html +=
+        '<section><h2>Receive orders</h2><form id="intake"><label>Reference<input id="ref" required pattern="[A-Z0-9-]{1,24}" value="F-' +
+        (board.orders.length + 1) +
+        '"></label>' +
+        '<label>Crates<input id="qty" type="number" min="1" max="20" value="4" required></label>' +
+        '<label>Already waiting (min)<input id="age" type="number" min="0" max="1440" value="0" required></label><button class="primary">Receive order</button></form>' +
+        "<p>" +
+        button("Load 10 sample orders", "seed()", true) +
+        "</p></section>";
+      html +=
+        '<section><h2>Plan routes</h2><p>Compare first-fit with an adaptive plan that checks deadline-based insertion. Publishing reserves vans and bays.</p><div class="flex">' +
+        button("Compare plans", "compare()", true) +
+        "</div>";
+      if (preview) {
+        const a = preview.sequential,
+          b = preview.adaptive;
+        html +=
+          '<div class="grid">' +
+          metric("First-fit orders", a.planned_orders) +
+          metric("Adaptive orders", b.planned_orders) +
+          metric("Adaptive distance", km(b.distance_m)) +
+          "</div>" +
+          "<small>Selected " +
+          esc(b.selected_policy) +
+          " · Unassigned: " +
+          (b.unassigned.map(esc).join(", ") || "none") +
+          "</small>" +
+          b.routes.map(routeCard).join("") +
+          "<p>" +
+          button("Publish adaptive plan", "publishPlan()", true) +
+          "</p>";
+      }
+      html +=
+        "</section><section><h2>Resource schedule</h2><small>Published and proposed bookings · red line shows current time</small>";
+      const displayTrips = [
+        ...board.trips,
+        ...(preview
+          ? preview.adaptive.routes.map((t) => ({ ...t, proposed: true }))
+          : []),
+      ];
+      const end =
+        Math.max(600, board.clock, ...displayTrips.map((t) => t.return_at)) *
+        1.05;
+      for (const [kind, count, label] of [
+        ["bay", board.config.bays, "Bay"],
+        ["van", board.config.vans, "Van"],
+      ]) {
+        for (let i = 0; i < count; i++) {
+          const blocks = displayTrips
+            .filter((t) => t[kind] === i)
+            .map((t) => {
+              const stop = kind === "bay" ? t.depart : t.return_at;
+              return (
+                '<span class="block ' +
+                (kind === "van" ? "van" : "") +
+                (t.proposed ? " proposed" : "") +
+                '" title="' +
+                mins(t.load_start) +
+                " – " +
+                mins(stop) +
+                '" style="left:' +
+                (100 * t.load_start) / end +
+                "%;width:" +
+                (100 * (stop - t.load_start)) / end +
+                '%">' +
+                (kind === "bay" ? "V" + (t.van + 1) : "Trip") +
+                "</span>"
+              );
+            })
+            .join("");
+          html +=
+            '<div class="lane"><small>' +
+            label +
+            " " +
+            (i + 1) +
+            '</small><div class="track">' +
+            blocks +
+            '<span class="line" style="left:' +
+            (100 * board.clock) / end +
+            '%"></span></div></div>';
+        }
+      }
+      html +=
+        '<div class="flex">' +
+        button("Advance 15 min", "advance(900)") +
+        button("Next departure", "nextDeparture()", true) +
+        button("Release due routes", "release()", true) +
+        "</div>" +
+        board.trips
+          .map(
+            (t) =>
+              routeCard(t) +
+              (t.wave_id
+                ? '<p><a href="/operations#' +
+                  t.wave_id +
+                  '">Open driver wave for van ' +
+                  (t.van + 1) +
+                  "</a></p>"
+                : ""),
+          )
+          .join("") +
+        "</section>";
+      html +=
+        '<section><h2>Order board</h2><div class="scroll"><table><thead><tr><th>Order</th><th>Crates</th><th>Due</th><th>State</th></tr></thead><tbody>' +
+        board.orders
+          .map(
+            (o) =>
+              "<tr><td>" +
+              esc(o.ref) +
+              "</td><td>" +
+              o.crates +
+              "</td><td>" +
+              mins(o.due) +
+              "</td><td>" +
+              esc(o.reason || o.decision) +
+              (o.trip_id ? " · assigned" : "") +
+              "</td></tr>",
+          )
+          .join("") +
+        "</tbody></table></div></section>";
+      $("content").innerHTML = html;
+      $("intake").onsubmit = (e) => {
+        e.preventDefault();
+        receive([
+          {
+            ref: $("ref").value,
+            crates: +$("qty").value,
+            age_seconds: +$("age").value * 60,
+            lat: 51.965,
+            lon: 7.636,
+          },
+        ]);
+      };
+    }
+    function routeCard(t) {
+      return (
+        '<div class="route"><strong>Van ' +
+        (t.van + 1) +
+        " · Bay " +
+        (t.bay + 1) +
+        " · " +
+        km(t.distance_m) +
+        "</strong><small>Load " +
+        mins(t.load_start) +
+        " – " +
+        mins(t.depart) +
+        " · Return " +
+        mins(t.return_at) +
+        (t.status ? " · " + esc(t.status) : "") +
+        "</small>" +
+        t.stops
+          .map((s) => esc(s.ref) + " (" + mins(s.arrival) + ")")
+          .join(" → ") +
+        "</div>"
+      );
+    }
+    function receive(orders) {
+      run(() => update("intake", { orders }));
+    }
+    function seed() {
+      const base = board.orders.length;
+      const qty = [5, 4, 6, 3, 7, 4, 5, 3, 6, 4],
+        age = [0, 20, 10, 35, 0, 45, 5, 15, 0, 25];
+      receive(
+        qty.map((q, i) => ({
+          ref: "S-" + (base + i + 1),
+          crates: q,
+          age_seconds: age[i] * 60,
+          lat: 51.95 + (i % 5) * 0.006,
+          lon: 7.615 + Math.floor(i / 5) * 0.035 + (i % 3) * 0.008,
+        })),
+      );
+    }
+    function compare() {
+      run(async () => {
+        const body = { version: board.version };
+        const sequential = await api("/" + id + "/preview", {
+          ...body,
+          policy: "sequential",
+        });
+        const adaptive = await api("/" + id + "/preview", {
+          ...body,
+          policy: "adaptive",
+        });
+        preview = { sequential, adaptive };
+        render();
+      });
+    }
+    function publishPlan() {
+      run(() => update("publish", { policy: "adaptive" }));
+    }
+    function advance(seconds) {
+      run(() => update("advance", { seconds }));
+    }
+    function nextDeparture() {
+      const pending = board.trips
+        .filter((t) => t.status === "planned")
+        .map((t) => t.depart);
+      if (!pending.length) {
+        $("message").textContent = "Publish a plan first.";
+        return;
+      }
+      const seconds = Math.min(...pending) - board.clock;
+      if (seconds <= 0) {
+        $("message").textContent = "Release the due routes first.";
+        return;
+      }
+      advance(seconds);
+    }
+    function release() {
+      run(() => update("release"));
+    }
+    $("create").onsubmit = (e) => {
+      e.preventDefault();
+      run(async () => {
+        board = await api("", {
+          stock: +$("stock").value,
+          vans: +$("vans").value,
+          pickers: +$("pickers").value,
+          bays: +$("bays").value,
+        });
+        id = board.id;
+        preview = null;
+        location.hash = id;
+        render();
+      });
+    };
+    window.onhashchange = () => {
+      id = location.hash.slice(1);
+      run(async () => {
+        if (id) {
+          board = await api("/" + id);
+          preview = null;
+          render();
+        }
+      });
+    };
+    if (id)
+      run(async () => {
+        board = await api("/" + id);
+        render();
+      });
+  </script>
+</html>

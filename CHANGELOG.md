@@ -1,5 +1,10 @@
 # Changelog
 
+## Multi-vehicle fleet increment
+
+- Add shared bay and vehicle reservations, adaptive route planning and driver handoff.
+- Add paired fleet experiments, browser checks and concurrent publication tests.
+
 ## Shared warehouse increment
 
 - Add persistent stock reservations, picker and loading-bay scheduling, and a simulated warehouse clock.

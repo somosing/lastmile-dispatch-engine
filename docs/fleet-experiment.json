@@ -1,0 +1,48 @@
+{
+  "seed": 42,
+  "scenarios": 100,
+  "received": 1838,
+  "intake_rejected": 503,
+  "config": {
+    "stock": 180,
+    "pickers": 2,
+    "bays": 2,
+    "pick_setup": 60,
+    "pick_rate": 90,
+    "load_setup": 60,
+    "load_rate": 45,
+    "vans": 3,
+    "shift_end": 14400
+  },
+  "policies": {
+    "sequential": {
+      "planned": 727,
+      "unassigned": 608,
+      "distance_m": 3212720,
+      "routes": 300,
+      "full": 2,
+      "planned_share_of_received_pct": 39.55
+    },
+    "insertion": {
+      "planned": 720,
+      "unassigned": 615,
+      "distance_m": 2884598,
+      "routes": 300,
+      "full": 5,
+      "planned_share_of_received_pct": 39.17
+    },
+    "adaptive": {
+      "planned": 777,
+      "unassigned": 558,
+      "distance_m": 3084658,
+      "routes": 300,
+      "full": 5,
+      "planned_share_of_received_pct": 42.27
+    }
+  },
+  "paired_full_scenarios": 2,
+  "paired_sequential_m": 72388,
+  "paired_adaptive_m": 69378,
+  "paired_distance_reduction_pct": 4.16,
+  "scope": "Synthetic depot, three vans, two bays, fixed picking, geometric travel. Full means all intake-accepted orders were planned."
+}

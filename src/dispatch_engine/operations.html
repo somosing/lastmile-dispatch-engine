@@ -184,6 +184,7 @@
   </header>
   <main>
     <p><a href="/warehouse">Open shared warehouse scheduling</a></p>
+    <p><a href="/fleet">Open fleet planning</a></p>
     <nav id="tabs"></nav>
     <div id="error" role="alert"></div>
     <div id="view"></div>
@@ -198,6 +199,7 @@
     let wave = location.hash.slice(1),
       tab = "Warehouse",
       data,
+      assignedDriver = "driver-1",
       proposal,
       busy = false;
     const tabs = ["Warehouse", "Driver", "Care"];
@@ -206,7 +208,9 @@
         method: body ? "POST" : "GET",
         headers: {
           Authorization:
-            "Bearer demo-" + (driver ? "driver" : "care") + "-token",
+            "Bearer " + (driver
+              ? (assignedDriver === "driver-1" ? "demo-driver-token" : "demo-" + assignedDriver + "-token")
+              : "demo-care-token"),
           "Content-Type": "application/json",
         },
         body: JSON.stringify(body),
@@ -402,7 +406,7 @@
         failed = data.stops.filter((d) => d.status === "FAILED_ATTEMPT");
       let html =
         "<h1>" +
-        (driver ? "Van 01 · My route" : "Customer Care") +
+        (driver ? "Van " + assignedDriver.split("-")[1] + " · My route" : "Customer Care") +
         '</h1><div class="grid">' +
         metric("Delivered", done.length + " / " + data.stops.length) +
         metric(
@@ -568,6 +572,7 @@
         "<p>Create a wave to begin. Dispatch it before opening the driver route.</p>";
       if (!wave) return;
       data = await api("waves/" + wave);
+      if (tab !== "Driver" && data.stops.length) assignedDriver = data.stops[0].driver_id;
       $("view").innerHTML = tab === "Warehouse" ? warehouse() : stops();
       if ($("intake"))
         $("intake").onsubmit = (e) => {
