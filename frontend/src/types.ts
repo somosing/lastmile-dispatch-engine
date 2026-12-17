@@ -9,6 +9,8 @@ export type State =
   | "delivered"
   | "cancelled";
 export type Order = {
+  address?: string;
+  items?: {sku:string; qty:number; name:string; pack:string}[];
   ref: string;
   stop: number;
   crates: number;

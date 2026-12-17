@@ -106,6 +106,8 @@ def view(d, a):
         if a.role == "customer":
             row.pop("driver", None)
             row["events"] = [dict(state=e["state"], at=e["at"]) for e in o["events"]]
+        if a.role != "customer" and not (a.role == "driver" and o["state"] == "assigned"):
+            row.pop("address", None)
         orders.append(row)
     return dict(
         name=a.name,
@@ -143,7 +145,10 @@ def order(body: Basket, a=Depends(user)):
             )
         )
         if existing:
-            if (existing.details["crates"], existing.details["stop"]) != (body.crates, body.stop):
+            if "items" in existing.details or (
+                existing.details["crates"],
+                existing.details["stop"],
+            ) != (body.crates, body.stop):
                 raise HTTPException(409, "Order key reused")
             return view(d, a)
         if d.stock < body.crates:
@@ -263,7 +268,12 @@ def change(ref: str, body: Change, a=Depends(user)):
         ):
             raise HTTPException(409, "Resolve remaining stops before confirming physical return")
         if state in ("cancelled", "returned"):
-            d.stock += o["crates"]
+            if "items" in o:
+                from .grocery import restore
+
+                restore(s, d, o, a, state)
+            else:
+                d.stock += o["crates"]
         record(o, state, a, stamp)
         persist(d, [r for r in rows if r["version"] != versions[r["ref"]]])
         if o.get("driver") and not any(

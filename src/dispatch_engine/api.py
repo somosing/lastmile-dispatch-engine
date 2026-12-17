@@ -162,7 +162,7 @@ async def deployment_boundary(request: Request, call_next):
         if path not in ("/health/live", "/health/ready") and not allowed_host(request.url.hostname or ""):
             return JSONResponse({"detail": "Host not allowed"}, status_code=400)
         public = ("/v1/auth/", "/v1/organisation/", "/v1/depot/", "/ops-assets/")
-        exact = ("/ops", "/driver", "/console", "/v1/depot", "/health/live", "/health/ready", "/metrics", "/")
+        exact = ("/ops", "/driver", "/shop", "/console", "/v1/depot", "/health/live", "/health/ready", "/metrics", "/")
         if path not in exact and not path.startswith(public) and not path.startswith("/v1/dispatch/"):
             return JSONResponse({"detail": "Not found"}, status_code=404)
         if (path == "/metrics" or path.startswith("/v1/dispatch/")) and not service_token_valid(
@@ -175,11 +175,13 @@ async def deployment_boundary(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Permissions-Policy"] = "geolocation=(self)"
-    if path in ("/ops", "/driver", "/console"):
-        scripts = "'self' 'unsafe-inline'" if path == "/console" else "'self'"
+    if path in ("/ops", "/driver", "/shop", "/console"):
+        scripts = "'self' 'unsafe-inline'" if path in ("/console", "/shop") else "'self'"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src " + scripts +
             "; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
             "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
         )
     return response
+from .grocery import router as grocery_router
+app.include_router(grocery_router)

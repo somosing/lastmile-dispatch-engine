@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="de">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>LastMile · Markt</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f6f7f1;
+      color: #143d34;
+      font: 15px/1.45 system-ui;
+    }
+    header {
+      background: #123a33;
+      color: white;
+      padding: 18px 5%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header b {
+      font-size: 23px;
+      letter-spacing: -1px;
+    }
+    main {
+      max-width: 1250px;
+      margin: auto;
+      padding: 20px;
+    }
+    input,
+    button,
+    select {
+      font: inherit;
+      border: 1px solid #d5dfd9;
+      padding: 10px;
+      border-radius: 10px;
+      color: inherit;
+      background: white;
+      max-width: 100%;
+    }
+    button {
+      cursor: pointer;
+      color: #153a30;
+      background: #c5ef97;
+      font-weight: 650;
+    }
+    button:disabled {
+      opacity: 0.55;
+    }
+    aside,
+    article,
+    form#login,
+    section {
+      background: white;
+      border: 1px solid #dde5da;
+      border-radius: 16px;
+      padding: 17px;
+    }
+    #login {
+      max-width: 410px;
+      margin: 9vh auto;
+      display: grid;
+      gap: 12px;
+    }
+    label {
+      display: grid;
+      gap: 5px;
+      font-weight: 600;
+    }
+    small {
+      color: #536e62;
+    }
+    h1,
+    h2,
+    p {
+      margin: 5px 0 12px;
+    }
+    h1 {
+      font-size: 34px;
+      letter-spacing: -1.3px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 20px;
+      align-items: start;
+    }
+    #items {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+      gap: 10px;
+    }
+    article {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    article strong {
+      font-size: 18px;
+    }
+    article button {
+      margin-top: auto;
+    }
+    aside {
+      position: sticky;
+      top: 10px;
+      max-height: 96vh;
+      overflow: auto;
+    }
+    #basket div,
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 10px 0;
+    }
+    #basket button {
+      padding: 5px 10px;
+    }
+    #checkout {
+      display: grid;
+      gap: 10px;
+    }
+    #checkout button {
+      background: #12644e;
+      color: white;
+    }
+    #error:not(:empty) {
+      position: sticky;
+      top: 0;
+      background: #ffe5cb;
+      padding: 12px;
+      z-index: 3;
+    }
+    section {
+      margin-top: 16px;
+    }
+    a {
+      color: inherit;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 750px) {
+      .layout {
+        display: block;
+      }
+      aside {
+        position: static;
+        max-height: none;
+        margin-top: 12px;
+      }
+      #items {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      article {
+        padding: 10px;
+      }
+      article strong {
+        font-size: 15px;
+      }
+      main {
+        padding: 12px;
+      }
+      .row {
+        flex-wrap: wrap;
+      }
+    }
+  </style>
+  <header>
+    <b>LastMile / Markt</b><a href="#cart" id="count" hidden></a
+    ><button id="logout" hidden>Abmelden</button>
+  </header>
+  <main>
+    <div role="alert" id="error"></div>
+    <form id="login">
+      <h1>Willkommen</h1>
+      <label
+        >E-Mail<input
+          type="email"
+          id="email"
+          autocomplete="username"
+          required /></label
+      ><label
+        >Passwort<input
+          type="password"
+          id="pw"
+          autocomplete="current-password"
+          required /></label
+      ><button>Anmelden</button
+      ><small>Kundenkonto vom Lieferdienst erforderlich.</small>
+    </form>
+    <div id="store" hidden>
+      <div class="row">
+        <h1>Wocheneinkauf</h1>
+        <a href="#history">Meine Bestellungen</a>
+      </div>
+      <p>Münster · Lieferziel 120 Minuten · Keine Online-Zahlung</p>
+      <div class="layout">
+        <div>
+          <div class="row">
+            <input
+              type="search"
+              placeholder="Produkte suchen"
+              aria-label="Suche"
+              id="search"
+            /><select id="group" aria-label="Kategorie">
+              <option value="">Alle Kategorien</option>
+            </select>
+          </div>
+          <div id="items"></div>
+        </div>
+        <aside id="cart">
+          <h2>Warenkorb</h2>
+          <div id="basket"></div>
+          <form id="checkout">
+            <label
+              >Straße und Hausnummer<input
+                id="street"
+                required
+                maxlength="120"
+                minlength="4"
+                autocomplete="street-address" /></label
+            ><label>PLZ · Münster<select id="zip"></select></label
+            ><button id="send">Bestellung aufgeben</button>
+          </form>
+        </aside>
+      </div>
+      <section id="history">
+        <h2>Meine Bestellungen</h2>
+        <div id="orders"></div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      euro = (n) =>
+        (n / 100).toLocaleString("de-DE", {
+          style: "currency",
+          currency: "EUR",
+        });
+    let token = "",
+      catalog = [],
+      cart = new Map(),
+      total = 0,
+      pending = "",
+      key = "",
+      busy = false;
+    function node(parent, tag, text) {
+      const n = document.createElement(tag);
+      n.textContent = text;
+      parent.append(n);
+      return n;
+    }
+    async function request(path, body) {
+      const r = await fetch("/v1/" + path, {
+        method: body ? "POST" : "GET",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: "Bearer " + token } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        cache: "no-store",
+      });
+      if (r.status === 204) return;
+      const x = await r.json();
+      if (!r.ok) {
+        if (r.status === 401 && token) location.reload();
+        throw Error(
+          typeof x.detail === "string" ? x.detail : "Eingaben prüfen",
+        );
+      }
+      return x;
+    }
+    function report(e) {
+      $("error").textContent = e.message;
+    }
+    function render() {
+      $("items").replaceChildren();
+      $("basket").replaceChildren();
+      let sub = 0,
+        pf = 0,
+        count = 0;
+      for (const p of catalog) {
+        const q = cart.get(p.sku) || 0;
+        if (q) {
+          const line = node($("basket"), "div", "");
+          node(line, "button", "−").onclick = () => {
+            if (!busy) {
+              cart.set(p.sku, q - 1);
+              render();
+            }
+          };
+          node(line, "span", q + " × " + p.name);
+          node(line, "b", euro(q * p.cents));
+          sub += q * p.cents;
+          pf += q * p.pfand;
+          count += q;
+        }
+        if (
+          ($("group").value && p.category !== $("group").value) ||
+          !p.name.toLowerCase().includes($("search").value.toLowerCase())
+        )
+          continue;
+        const card = node($("items"), "article", "");
+        node(card, "small", p.category);
+        node(card, "strong", p.name);
+        node(card, "span", p.pack);
+        node(card, "b", euro(p.cents));
+        node(
+          card,
+          "small",
+          p.pfand ? "+ " + euro(p.pfand) + " Pfand" : "Ohne Pfand",
+        );
+        const btn = node(
+          card,
+          "button",
+          p.available
+            ? "+ Hinzufügen" + (q ? " (" + q + ")" : "")
+            : "Ausverkauft",
+        );
+        btn.disabled = q >= Math.min(p.available, 50);
+        btn.onclick = () => {
+          if (!busy) {
+            cart.set(p.sku, q + 1);
+            render();
+          }
+        };
+      }
+      if (!$("items").children.length)
+        node($("items"), "p", "Keine Produkte verfügbar.");
+      total = sub + pf;
+      $("count").textContent = count + " Artikel · " + euro(total);
+      node($("basket"), "p", "Warenwert " + euro(sub) + " · Pfand " + euro(pf));
+      node($("basket"), "h2", "Gesamt " + euro(total));
+      $("send").disabled = !count || busy;
+    }
+    const states = {
+      accepted: "Angenommen",
+      picking: "In Bearbeitung",
+      packed: "Gepackt",
+      assigned: "Zugewiesen",
+      absent: "Nicht angetroffen",
+      returning: "Rücktransport",
+      returned: "Zurück im Lager",
+      delivered: "Geliefert",
+      cancelled: "Storniert",
+    };
+    async function historyView() {
+      const data = await request("depot");
+      $("orders").replaceChildren();
+      for (const o of data.orders.reverse().filter((o) => o.items)) {
+        const line = node($("orders"), "article", "");
+        node(
+          line,
+          "strong",
+          o.ref + " · " + states[o.state] + " · " + euro(o.total),
+        );
+        node(
+          line,
+          "small",
+          o.address +
+            " · Lieferziel " +
+            new Date(o.due).toLocaleString("de-DE", {
+              timeZone: "Europe/Berlin",
+            }),
+        );
+        node(
+          line,
+          "span",
+          o.items.map((i) => i.qty + " × " + i.name).join(", "),
+        );
+        if (o.state === "assigned")
+          node(
+            line,
+            "span",
+            "Ankunft ca. " +
+              new Date(o.eta).toLocaleTimeString("de-DE", {
+                timeZone: "Europe/Berlin",
+              }),
+          );
+        if (o.state === "accepted")
+          node(line, "button", "Stornieren").onclick = async () => {
+            try {
+              await request("depot/orders/" + o.ref, {
+                action: "cancel",
+                version: o.version,
+              });
+              await refresh();
+            } catch (e) {
+              report(e);
+            }
+          };
+      }
+    }
+    async function refresh() {
+      catalog = (await request("depot/catalog")).items;
+      render();
+      await historyView();
+    }
+    $("search").oninput = $("group").onchange = render;
+    $("logout").onclick = async () => {
+      try {
+        await request("auth/logout", {});
+      } finally {
+        location.reload();
+      }
+    };
+    $("login").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const session = await request("auth/login", {
+          email: $("email").value,
+          password: $("pw").value,
+        });
+        token = session.token;
+        $("pw").value = "";
+        if (session.role !== "customer") {
+          await request("auth/logout", {});
+          token = "";
+          throw Error("Kundenkonto erforderlich");
+        }
+        const data = await request("depot/catalog");
+        catalog = data.items;
+        for (const g of new Set(catalog.map((p) => p.category)))
+          node($("group"), "option", g);
+        for (const zip of data.postcodes) node($("zip"), "option", zip);
+        $("login").hidden = true;
+        $("store").hidden = $("logout").hidden = $("count").hidden = false;
+        $("error").textContent = "";
+        render();
+        await historyView();
+        setInterval(() => {
+          if (!busy) historyView().catch(report);
+        }, 10000);
+      } catch (e) {
+        report(e);
+      }
+    };
+    $("checkout").onsubmit = async (e) => {
+      e.preventDefault();
+      if (busy) return;
+      busy = true;
+      $("send").disabled = true;
+      const payload = {
+        street: $("street").value,
+        postcode: $("zip").value,
+        total,
+        items: [...cart]
+          .filter((x) => x[1])
+          .map(([sku, qty]) => ({ sku, qty })),
+      };
+      if (pending !== JSON.stringify(payload)) {
+        pending = JSON.stringify(payload);
+        key = crypto.randomUUID();
+      }
+      try {
+        await request("depot/checkout", { ...payload, key });
+        cart.clear();
+        pending = "";
+        $("error").textContent = "";
+        await refresh();
+        $("history").scrollIntoView();
+      } catch (e) {
+        report(e);
+      } finally {
+        busy = false;
+        render();
+      }
+    };
+  </script>
+</html>

@@ -255,6 +255,7 @@
   <main>
     <div id="error" role="alert"></div>
     <section id="login">
+      <a href="/shop">Lebensmittel bestellen →</a>
       <small>ROLE WORKSPACE</small>
       <h1>Open your workspace</h1>
       <p>
@@ -513,6 +514,47 @@
         <section><h2>Needs attention · ${urgent.length}</h2><small>Exceptions and orders with ≤15 min until deadline from now or planned arrival</small>
         ${urgent.map((o) => `<p><button onclick="filter='${o.state}';render();$('list').scrollIntoView()">${o.ref} · ${o.state}</button> Due ${time(o.due)} · ${o.state === "absent" ? "Care decision" : o.state === "returning" ? "Await warehouse receipt" : "Check timing"}</p>`).join("")}</section>`;
     }
+    let movementKey = "",
+      lastMove = "";
+    async function inventory() {
+      const catalog = await api("/catalog");
+      const select = $("sku");
+      const current = select.value;
+      select.replaceChildren();
+      for (const p of catalog.items) {
+        const option = new Option(
+          p.sku +
+            " · " +
+            p.name +
+            " · Free " +
+            p.available +
+            " · Held " +
+            p.held,
+          p.sku,
+        );
+        select.add(option);
+      }
+      if (current) select.value = current;
+      $("movement").onsubmit = (e) => {
+        e.preventDefault();
+        run(async () => {
+          const payload = {
+            sku: select.value,
+            qty: +$("moveqty").value,
+            reason: $("reason").value,
+          };
+          if (lastMove !== JSON.stringify(payload)) {
+            movementKey = crypto.randomUUID();
+            lastMove = JSON.stringify(payload);
+          }
+          await api("/inventory", { ...payload, key: movementKey });
+          lastMove = "";
+          $("moveqty").value = "";
+          await inventory();
+          $("moved").textContent = "Inventory updated";
+        });
+      };
+    }
     function render() {
       nav();
       const { role, orders } = data;
@@ -573,7 +615,12 @@
           )
           .join("") +
         '</select><small>Berlin time · updates every 5 seconds</small></p><div id="list"></div>';
+      if (role === "warehouse")
+        html +=
+          '<section><h2>Grocery inventory</h2><form id="movement"><label>Product<select id="sku" required></select></label><label>Action<select id="reason"><option value="receipt">Receive stock</option><option value="damage">Remove damaged stock</option><option value="release">Release inspected returns</option><option value="discard">Discard held returns</option></select></label><label>Quantity<input id="moveqty" type="number" min="1" max="10000" required></label><button>Apply</button></form><small id="moved"></small></section>';
       $("app").innerHTML = html;
+      if (role === "warehouse")
+        inventory().catch((e) => ($("error").textContent = e.message));
       list();
       if ($("basket"))
         $("basket").onsubmit = (e) => {
@@ -618,8 +665,20 @@
               '">' +
               o.state +
               "</span></div><p>" +
-              o.crates +
-              " crates · Due " +
+              (o.items
+                ? o.items
+                    .map((i) => {
+                      const span = document.createElement("span");
+                      span.textContent =
+                        i.qty + " × " + i.sku + " · " + i.name + " · " + i.pack;
+                      return span.outerHTML;
+                    })
+                    .join("<br>") +
+                  "<br>" +
+                  o.crates +
+                  " load slots"
+                : o.crates + " crates") +
+              " · Due " +
               time(o.due) +
               (o.driver ? " · " + o.driver + " · Stop " + o.position : "") +
               (o.bay != null && o.state === "assigned"

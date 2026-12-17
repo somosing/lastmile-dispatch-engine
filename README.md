@@ -2,6 +2,10 @@
 
 **Before upgrading an existing deployment**, read the [0010 maintenance procedure and production readiness review](docs/production-readiness.md).
 
+## Grocery ordering
+
+[Set up the German storefront and SKU inventory](docs/groceries.md) for a mixed grocery and beverage order across five roles.
+
 ## Kubernetes deployment
 
 [Deploy the API and workers with Helm](docs/deployment.md). The managed profile restricts legacy routes and protects operator endpoints. The chart needs external PostgreSQL, Redis and runtime secrets.

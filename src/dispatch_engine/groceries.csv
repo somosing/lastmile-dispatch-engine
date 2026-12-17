@@ -1,0 +1,49 @@
+sku,category,name,pack,cents,pfand,grams,stock
+W01,Getränke,Mineralwasser Classic,12 × 0.75 l Glas,699,330,17000,35
+W02,Getränke,Mineralwasser Still,12 × 0.75 l Glas,679,330,17000,35
+W03,Getränke,Mineralwasser Medium,12 × 1 l Mehrweg,749,330,15000,24
+W04,Getränke,Apfelschorle,6 × 1 l Mehrweg,849,240,8000,18
+W05,Getränke,Orangenlimonade,6 × 1 l Mehrweg,899,240,8000,18
+W06,Getränke,Cola Zero,6 × 1 l Mehrweg,999,240,8000,18
+W07,Getränke,Wasser Still,1.5 l Einweg,59,25,1550,50
+W08,Getränke,Eistee Pfirsich,0.5 l Einweg,119,25,530,48
+W09,Getränke,Apfelsaft,1 l Karton,199,0,1050,25
+W10,Getränke,Orangensaft,1 l Karton,299,0,1050,24
+F01,Obst & Gemüse,Äpfel,1 kg,249,0,1010,32
+F02,Obst & Gemüse,Bananen,1 kg,179,0,1000,25
+F03,Obst & Gemüse,Kartoffeln,2.5 kg,349,0,2530,15
+F04,Obst & Gemüse,Tomaten,500 g,229,0,520,20
+F05,Obst & Gemüse,Möhren,1 kg,149,0,1010,24
+F06,Obst & Gemüse,Gurke,1 Stück,99,0,450,18
+F07,Obst & Gemüse,Zwiebeln,1 kg,169,0,1010,28
+F08,Obst & Gemüse,Zitronen,500 g,179,0,510,16
+K01,Kühlregal,Vollmilch 3.5 %,1 l Karton,129,0,1050,42
+K02,Kühlregal,Naturjoghurt,500 g,119,0,530,22
+K03,Kühlregal,Butter,250 g,239,0,260,20
+K04,Kühlregal,Gouda,250 g,269,0,270,24
+K05,Kühlregal,Magerquark,500 g,149,0,520,30
+K06,Kühlregal,Tofu Natur,200 g,199,0,230,18
+K07,Kühlregal,Mozzarella,125 g,109,0,220,16
+K08,Kühlregal,Hummus,200 g,169,0,230,24
+B01,Frühstück,Haferflocken zart,500 g,99,0,510,30
+B02,Frühstück,Roggenbrot,750 g,259,0,770,15
+B03,Frühstück,Vollkorntoast,500 g,179,0,530,22
+B04,Frühstück,Eier Freilandhaltung,10 Stück,329,0,700,25
+B05,Frühstück,Honig,500 g,449,0,720,12
+B06,Frühstück,Erdbeerkonfitüre,340 g,229,0,520,12
+B07,Frühstück,Haferdrink,1 l Karton,159,0,1050,20
+B08,Frühstück,Filterkaffee,500 g,749,0,520,30
+P01,Vorrat,Spaghetti,500 g,119,0,510,35
+P02,Vorrat,Langkornreis,1 kg,249,0,1020,28
+P03,Vorrat,Weizenmehl Type 405,1 kg,89,0,1020,30
+P04,Vorrat,Passierte Tomaten,500 g,99,0,530,35
+P05,Vorrat,Kichererbsen,400 g Dose,99,0,460,24
+P06,Vorrat,Rapsöl,1 l,249,0,1000,15
+P07,Vorrat,Rote Linsen,500 g,189,0,520,20
+P08,Vorrat,Zucker,1 kg,129,0,1020,20
+P09,Vorrat,Salz,500 g,59,0,520,24
+P10,Vorrat,Thunfisch,185 g Dose,209,0,230,15
+H01,Haushalt,Spülmittel,500 ml,149,0,550,25
+H02,Haushalt,Waschmittel,20 Waschladungen,499,0,1400,12
+H03,Haushalt,Handseife,300 ml,129,0,340,20
+H04,Haushalt,Müllbeutel,20 × 35 l,219,0,400,15

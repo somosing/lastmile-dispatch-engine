@@ -315,7 +315,9 @@ export function Driver() {
                 <span>{labels[o.state]}</span>
               </div>
               <p>
-                {o.crates} crates · Due {time(o.due)} · ETA {time(o.eta)}
+                {o.address && <strong>{o.address}<br/></strong>}
+                {o.items?.map(i=><span key={i.sku}>{i.qty} × {i.name} · {i.pack}<br/></span>)}
+                {o.crates} {o.items?"load slots":"crates"} · Due {time(o.due)} · ETA {time(o.eta)}
               </p>
               {o.state === "assigned" && o === assigned[0] && (
                 <>
