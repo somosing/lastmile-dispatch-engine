@@ -1,0 +1,80 @@
+[
+  {
+    "vans": 2,
+    "policy": "sequential",
+    "received": 3300,
+    "scheduled": 2321,
+    "rejected": 0,
+    "unassigned": 979,
+    "trips": 1617,
+    "cost_eur": 25829.44,
+    "distance_km": 8655.54,
+    "coverage_pct": 70.33,
+    "cost_per_scheduled": 11.13
+  },
+  {
+    "vans": 2,
+    "policy": "adaptive",
+    "received": 3300,
+    "scheduled": 2440,
+    "rejected": 0,
+    "unassigned": 860,
+    "trips": 1471,
+    "cost_eur": 25789.62,
+    "distance_km": 8541.83,
+    "coverage_pct": 73.94,
+    "cost_per_scheduled": 10.57
+  },
+  {
+    "vans": 3,
+    "policy": "sequential",
+    "received": 3300,
+    "scheduled": 3059,
+    "rejected": 0,
+    "unassigned": 241,
+    "trips": 2105,
+    "cost_eur": 32933.16,
+    "distance_km": 11809.07,
+    "coverage_pct": 92.7,
+    "cost_per_scheduled": 10.77
+  },
+  {
+    "vans": 3,
+    "policy": "adaptive",
+    "received": 3300,
+    "scheduled": 3296,
+    "rejected": 0,
+    "unassigned": 4,
+    "trips": 1359,
+    "cost_eur": 32614.79,
+    "distance_km": 10899.35,
+    "coverage_pct": 99.88,
+    "cost_per_scheduled": 9.9
+  },
+  {
+    "vans": 4,
+    "policy": "sequential",
+    "received": 3300,
+    "scheduled": 3295,
+    "rejected": 0,
+    "unassigned": 5,
+    "trips": 2262,
+    "cost_eur": 39310.79,
+    "distance_km": 12888.01,
+    "coverage_pct": 99.85,
+    "cost_per_scheduled": 11.93
+  },
+  {
+    "vans": 4,
+    "policy": "adaptive",
+    "received": 3300,
+    "scheduled": 3300,
+    "rejected": 0,
+    "unassigned": 0,
+    "trips": 1348,
+    "cost_eur": 38610.91,
+    "distance_km": 10888.29,
+    "coverage_pct": 100.0,
+    "cost_per_scheduled": 11.7
+  }
+]

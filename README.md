@@ -1,5 +1,11 @@
 # LastMile Dispatch Engine
 
+## Depot console and staffing simulation
+
+[Run the five-role demo](docs/depot-console.md) to follow one order from checkout through picking, dispatch and a failed delivery retry. Compare fleet sizes on 30 synthetic days.
+
+![Dispatcher day simulation](docs/depot-day.png)
+
 ## Disruption recovery
 
 [Try the fleet recovery demo](docs/disruptions.md) to compare keeping the original routes with reassignment after a van breakdown or simulated traffic slowdown. On the ten-order example, a 90-minute outage leaves seven orders feasible on their original vans. Replanning covers all ten.

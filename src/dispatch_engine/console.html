@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>LastMile • Depot</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #163438;
+      background: #f2f5f4;
+      font: 15px/1.5 system-ui;
+      font-variant-numeric: tabular-nums;
+    }
+    header {
+      background: #0b373a;
+      color: white;
+    }
+    header > div,
+    main {
+      max-width: 1120px;
+      padding: 20px;
+      margin: auto;
+    }
+    strong {
+      font-size: 19px;
+    }
+    header strong:before {
+      content: "LM";
+      background: #b4edaf;
+      color: #12383a;
+      padding: 3px 8px;
+      border-radius: 8px;
+      margin-right: 10px;
+    }
+    header small {
+      color: #c3e6dc;
+    }
+    h1 {
+      font-size: clamp(25px, 4vw, 36px);
+      letter-spacing: -1.3px;
+      margin: 12px 0;
+    }
+    h2 {
+      font-size: 19px;
+      margin: 0 0 10px;
+    }
+    p {
+      margin: 8px 0;
+    }
+    small,
+    label {
+      font-size: 13px;
+      color: #516c70;
+      display: block;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: #153839;
+      background: white;
+      border: 1px solid #ccd9d8;
+      padding: 10px;
+      border-radius: 9px;
+      max-width: 100%;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover {
+      border-color: #0d7263;
+    }
+    .primary {
+      background: #006b5c;
+      color: white;
+      border-color: #006b5c;
+    }
+    section,
+    article {
+      background: white;
+      border: 1px solid #dfe7e5;
+      padding: 18px;
+      border-radius: 14px;
+      margin: 14px 0;
+    }
+    form,
+    .flex,
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    form {
+      align-items: flex-end;
+    }
+    .spread {
+      justify-content: space-between;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 10px;
+    }
+    .grid article {
+      margin: 0;
+    }
+    .grid b {
+      display: block;
+      font-size: 26px;
+    }
+    .chip {
+      padding: 5px 10px;
+      border-radius: 20px;
+      color: #076658;
+      background: #def4e9;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .warn,
+    #error:not(:empty) {
+      background: #ffead6;
+      color: #923910;
+      padding: 9px;
+      border-radius: 8px;
+    }
+    .chart {
+      display: flex;
+      align-items: end;
+      gap: 2%;
+      height: 190px;
+      margin: 16px 0 30px;
+      border-bottom: 1px solid #dbe5e3;
+      background: repeating-linear-gradient(
+        to top,
+        #e8eeed 0 1px,
+        white 1px 25%
+      );
+    }
+    .bars {
+      display: flex;
+      gap: 3px;
+      flex: 1;
+      align-items: end;
+      position: relative;
+      height: 100%;
+      justify-content: center;
+    }
+    .bars i {
+      background: #4165a1;
+      width: 40%;
+      border-radius: 4px 4px 0 0;
+    }
+    .bars i + i {
+      background: #00846c;
+    }
+    .bars small {
+      position: absolute;
+      bottom: -24px;
+    }
+    table {
+      width: 100%;
+      text-align: left;
+      border-collapse: collapse;
+      white-space: nowrap;
+    }
+    td,
+    th {
+      padding: 10px;
+      border-bottom: 1px solid #e6eceb;
+    }
+    .scroll {
+      overflow: auto;
+    }
+    summary {
+      cursor: pointer;
+      color: #006b5c;
+    }
+    details {
+      margin-top: 10px;
+    }
+    input[type="number"] {
+      width: 100px;
+    }
+    #login {
+      max-width: 510px;
+      margin: 9vh auto;
+    }
+    #login input {
+      width: 100%;
+    }
+    label {display:flex;flex-direction:column;gap:4px}
+    #login label {
+      flex: 1;
+      min-width: 170px;
+    }
+    nav button {
+      background: #164f51;
+      color: white;
+      border-color: #377173;
+    }
+    button.active {
+      background: #b4edaf;
+      color: #14383a;
+    }
+    @media (max-width: 600px) {
+      main,
+      header > div,
+      section,
+      article {
+        padding: 12px;
+      }
+    }
+  </style>
+  <header>
+    <div class="flex spread">
+      <strong>LastMile</strong>
+      <nav id="nav"></nav>
+      <small id="user">Münster · Demo depot</small>
+    </div>
+  </header>
+  <main>
+    <div id="error" role="alert"></div>
+    <section id="login">
+      <small>MÜNSTER &nbsp; / &nbsp; DEMO DEPOT</small>
+      <h1>Open your workspace</h1>
+      <p>
+        Use your depot key in this tab. Each role has its own view of the same
+        orders.
+      </p>
+      <form id="auth">
+        <label
+          >Access key<input
+            id="key"
+            type="password"
+            required
+            autocomplete="off" /></label
+        ><button class="primary">Sign in</button>
+      </form>
+    </section>
+    <div id="app"></div>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      time = (t) =>
+        new Date(t).toLocaleTimeString("en-GB", {
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: "Europe/Berlin",
+        }),
+      metric = (name, v) =>
+        "<article><small>" + name + "</small><b>" + v + "</b></article>";
+    let key = "",
+      data,
+      mode = "orders",
+      busy = false,
+      filter = "all",
+      requestKey,
+      previous = "";
+    async function api(path = "", body) {
+      const r = await fetch("/v1/depot" + path, {
+        headers: {
+          Authorization: "Bearer " + key,
+          "Content-Type": "application/json",
+        },
+        method: body ? "POST" : "GET",
+        body: JSON.stringify(body),
+        cache: "no-store",
+      });
+      const x = await r.json();
+      if (!r.ok)
+        throw Error(
+          typeof x.detail === "string" ? x.detail : "Check your entries",
+        );
+      return x;
+    }
+    async function run(fn) {
+      if (busy) return;
+      busy = true;
+      $("error").textContent = "";
+      try {
+        await fn();
+      } catch (e) {
+        $("error").textContent = e.message;
+      } finally {
+        busy = false;
+      }
+    }
+    function nav() {
+      $("login").hidden = true;
+      $("user").textContent = data.name + " · Münster";
+      $("nav").innerHTML =
+        '<button onclick="reloadBoard()" class="' +
+        (mode === "orders" ? "active" : "") +
+        '">Orders</button>' +
+        (data.role === "dispatch"
+          ? '<button onclick="simulate()" class="' +
+            (mode === "day" ? "active" : "") +
+            '">Day simulation</button>'
+          : "") +
+        '<button onclick="location.reload()">Sign out</button>';
+    }
+    function reloadBoard() {
+      run(async () => {
+        data = await api();
+        mode = "orders";
+        render();
+      });
+    }
+    $("auth").onsubmit = (e) => {
+      e.preventDefault();
+      run(async () => {
+        key = $("key").value.trim();
+        data = await api();
+        $("key").value = "";
+        render();
+      });
+    };
+    const actions = {
+      warehouse: {
+        accepted: ["pick", "Start picking"],
+        picking: ["pack", "Confirm packed"],
+      },
+      care: { absent: ["retry", "Authorize retry"] },
+      customer: { accepted: ["cancel", "Cancel order"] },
+      driver: { assigned: ["deliver", "Delivered"] },
+    };
+    function render() {
+      nav();
+      const { role, orders } = data;
+      const n = (s) => orders.filter((o) => o.state === s).length;
+      let html =
+        '<div class="flex spread"><h1>' +
+        {
+          warehouse: "Pick & pack",
+          dispatch: "Dispatch overview",
+          driver: "My deliveries",
+          customer: "My orders",
+          care: "Customer Care",
+        }[role] +
+        '</h1><button onclick="reloadBoard()">Refresh</button></div>';
+      if (role === "customer")
+        html +=
+          '<section><h2>Order water crates</h2><form id="basket"><label>Delivery zone<select id="zone">' +
+          [1, 2, 3, 4, 5]
+            .map((i) => '<option value="' + i + '">Zone ' + i + "</option>")
+            .join("") +
+          '</select></label><label>Crates<input id="qty" type="number" min="1" max="12" value="4" required></label><button class="primary">Place order</button></form><small>Delivery target · within 120 minutes of acceptance</small></section>';
+      html +=
+        '<div class="grid">' +
+        metric("Orders", orders.length) +
+        metric("Delivered", n("delivered")) +
+        metric("Needs Care", n("absent")) +
+        (data.stock !== null ? metric("Free crates", data.stock) : "") +
+        "</div>";
+      if (role === "dispatch")
+        html +=
+          '<section class="flex spread"><div><strong>' +
+          n("packed") +
+          ' packed</strong><small>Assign up to 30 packed orders to available drivers.</small></div><button class="primary" onclick="dispatchOrders()">Plan & assign</button></section>';
+      html +=
+        '<p class="flex"><select aria-label="Filter orders" onchange="filter=this.value;render()">' +
+        [
+          "all",
+          "accepted",
+          "picking",
+          "packed",
+          "assigned",
+          "absent",
+          "delivered",
+          "cancelled",
+        ]
+          .map(
+            (s) =>
+              "<option " +
+              (s === filter ? "selected" : "") +
+              ">" +
+              s +
+              "</option>",
+          )
+          .join("") +
+        '</select><small>Berlin time · updates every 5 seconds</small></p><div id="list"></div>';
+      $("app").innerHTML = html;
+      list();
+      if ($("basket"))
+        $("basket").onsubmit = (e) => {
+          e.preventDefault();
+          run(async () => {
+            const basket = { stop: +$("zone").value, crates: +$("qty").value };
+            if (previous !== JSON.stringify(basket)) {
+              requestKey = crypto.randomUUID();
+              previous = JSON.stringify(basket);
+            }
+            data = await api("/orders", { ...basket, key: requestKey });
+            previous = "";
+            render();
+          });
+        };
+    }
+    function list() {
+      const { role, orders } = data;
+      let rows = orders.filter((o) => filter === "all" || o.state === filter);
+      if (role === "driver") rows.sort((a, b) => a.position - b.position);
+      $("list").innerHTML =
+        rows
+          .map((o) => {
+            const action = actions[role]?.[o.state];
+            const btn = (act, label) =>
+              "<button onclick=\"change('" +
+              o.ref +
+              "'," +
+              o.version +
+              ",'" +
+              act +
+              "')\">" +
+              label +
+              "</button>";
+            return (
+              '<section><div class="flex spread"><strong>' +
+              o.ref +
+              " · Zone " +
+              o.stop +
+              '</strong><span class="chip ' +
+              (o.state === "absent" ? "warn" : "") +
+              '">' +
+              o.state +
+              "</span></div><p>" +
+              o.crates +
+              " crates · Due " +
+              time(o.due) +
+              (o.driver ? " · " + o.driver + " · Stop " + o.position : "") +
+              (o.eta ? " · Initial ETA " + time(o.eta) : "") +
+              '</p><div class="flex">' +
+              (action ? btn(...action) : "") +
+              (role === "driver" && action
+                ? btn("absent", "Customer absent")
+                : "") +
+              "</div><details><summary>Order history</summary>" +
+              o.events
+                .map(
+                  (e) =>
+                    "<p>" +
+                    time(e.at) +
+                    " · " +
+                    e.state +
+                    (e.actor ? " · " + e.actor : "") +
+                    "</p>",
+                )
+                .join("") +
+              "</details></section>"
+            );
+          })
+          .join("") || "<section>No matching orders yet.</section>";
+    }
+    function change(ref, version, action) {
+      run(async () => {
+        data = await api("/orders/" + ref, { version, action });
+        render();
+      });
+    }
+    function dispatchOrders() {
+      run(async () => {
+        data = await api("/dispatch", {});
+        render();
+      });
+    }
+    setInterval(() => {
+      if (data && mode === "orders" && !busy)
+        run(async () => {
+          const next = await api();
+          if (JSON.stringify(next) !== JSON.stringify(data)) {
+            const b = $("basket") ? [$("zone").value, $("qty").value] : null;
+            data = next;
+            render();
+            if (b) {
+              $("zone").value = b[0];
+              $("qty").value = b[1];
+            }
+          }
+        });
+    }, 5000);
+    function simulate(vans = 3, seed = 42) {
+      run(async () => {
+        const results = await api("/day?vans=" + vans + "&seed=" + seed),
+          b = results[1];
+        mode = "day";
+        nav();
+        const max = Math.max(
+          ...b.hourly.flatMap((h) => [h.received, h.completed]),
+        );
+        $("app").innerHTML =
+          '<h1>Day simulation</h1><p>08:00–18:00 · Synthetic demand · 120-minute promises</p><form id="sim"><label>Vans<input type="number" min="1" max="6" required value="' +
+          vans +
+          '" id="vans"></label><label>Seed<input type="number" required id="seed" value="' +
+          seed +
+          '"></label><button class="primary">Run comparison</button></form><h2 style="margin-top:20px">Adaptive plan</h2><div class="grid">' +
+          metric("Scheduled", b.scheduled + " / " + b.received) +
+          metric("Van utilization", b.utilization_pct + "%") +
+          metric("Trips", b.trips) +
+          metric(
+            "Cost per scheduled order",
+            b.cost_per_scheduled ? "€" + b.cost_per_scheduled : "—",
+          ) +
+          '</div><section><h2>Hourly volume</h2><span style="color:#4165a1">● Received</span> &nbsp; <span style="color:#00846c">● Modeled completions</span><div class="chart">' +
+          b.hourly
+            .map(
+              (h) =>
+                '<div class="bars" title="' +
+                h.received +
+                " received, " +
+                h.completed +
+                ' completions"><i style="height:' +
+                (100 * h.received) / max +
+                '%"></i><i style="height:' +
+                (100 * h.completed) / max +
+                '%"></i><small>' +
+                h.hour +
+                "h</small></div>",
+            )
+            .join("") +
+          '</div></section><section class="scroll"><table><tr><th>Plan</th><th>Scheduled</th><th>Rejected</th><th>Unassigned</th><th>Distance</th><th>Cost</th></tr>' +
+          results
+            .map(
+              (r) =>
+                "<tr><td>" +
+                r.policy +
+                "</td><td>" +
+                r.scheduled +
+                "</td><td>" +
+                r.rejected +
+                "</td><td>" +
+                r.unassigned +
+                "</td><td>" +
+                r.distance_km +
+                " km</td><td>€" +
+                r.cost_eur +
+                "</td></tr>",
+            )
+            .join("") +
+          "</table><small>Illustrative rates · €20 per driver-hour, €18 per picker-hour, €0.35/km. Both teams paid for ten hours.</small></section>";
+        $("sim").onsubmit = (e) => {
+          e.preventDefault();
+          simulate(+$("vans").value, +$("seed").value);
+        };
+      });
+    }
+  </script>
+</html>
