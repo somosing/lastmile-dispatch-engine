@@ -110,6 +110,7 @@ def serialize_orders(d, a, source):
         if not visible(o, a):
             continue
         row = {k: v for k, v in o.items() if k not in ("key", "customer")}
+        row["events"] = [{k:v for k,v in e.items() if k != "command_hash"} for e in row["events"]]
         row.pop("billing", None)
         if a.role not in ("customer", "dispatch"):
             row.pop("invoice", None)
@@ -117,7 +118,7 @@ def serialize_orders(d, a, source):
             row["receipt"] = True
         if a.role not in ("dispatch", "warehouse"):
             row.pop("picked", None)
-            row["events"] = [e for e in o["events"] if "scan" not in e]
+            row["events"] = [e for e in row["events"] if "scan" not in e]
         if a.role not in ("dispatch", "warehouse", "driver"):
             for field in (
                 "bay",
@@ -245,6 +246,7 @@ def order(body: Basket, a=Depends(user)):
 
 
 class Change(Input):
+    command_id: UUID | None = None
     cash: Cash | None = None
     version: int
     action: Literal[
@@ -275,6 +277,15 @@ def change(ref: str, body: Change, a=Depends(user)):
         o = target[0] if target else None
         if not o:
             raise HTTPException(404, "Order unavailable")
+        fingerprint = None
+        if body.command_id is not None:
+            if role != "driver":
+                raise HTTPException(422, "Driver command required")
+            fingerprint = sha256(body.model_dump_json().encode()).hexdigest()
+            if 0 <= body.version < len(o["events"]):
+                event = o["events"][body.version]
+                if event.get("command_hash") == fingerprint and event["actor"] == a.name:
+                    return view(d, a)
         if o["version"] != body.version or o["state"] != expected:
             raise HTTPException(409, "Order changed. Refresh.")
         rows = [o]
@@ -371,6 +382,8 @@ def change(ref: str, body: Change, a=Depends(user)):
             else:
                 d.stock += o["crates"]
         record(o, state, a, stamp)
+        if fingerprint:
+            o["events"][-1]["command_hash"] = fingerprint
         persist(d, [r for r in rows if r["version"] != versions[r["ref"]]])
         if o.get("driver") and not any(
             x.get("driver") == o["driver"] and x["state"] in ("assigned", "absent", "returning")

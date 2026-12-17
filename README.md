@@ -1,5 +1,7 @@
 # LastMile Dispatch Engine
 
+[Field operations and 30-day grocery dispatch comparison](docs/field-operations.md)
+
 **Before upgrading an existing deployment**, read the [0010 maintenance procedure and production readiness review](docs/production-readiness.md).
 
 ## Production-style operations

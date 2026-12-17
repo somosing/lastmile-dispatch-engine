@@ -4,7 +4,9 @@ from random import Random
 from .fleet import plan, receive
 
 
-def replay(seed=42, policy="adaptive", count=110, vans=3):
+def replay(
+    seed=42, policy="adaptive", count=110, vans=3, *, demand=None, routing=None, incidents=()
+):
     rng = Random(seed)
     end = 10 * 3600
     config = dict(
@@ -17,19 +19,28 @@ def replay(seed=42, policy="adaptive", count=110, vans=3):
         load_setup=60,
         load_rate=45,
     )
-    stream = sorted([(rng.randrange(8 * 3600), i) for i in range(count)])
+    config.update(routing or {}, incidents=incidents)
+    if demand is None:
+        stream = sorted([(rng.randrange(8 * 3600), i) for i in range(count)])
+    else:
+        count = len(demand)
+        stream = sorted((o["arrival"], i) for i, o in enumerate(demand))
     rows, trips = [], []
     stock = 600
     cursor = 0
     for clock in range(0, end + 1, 600):
         while cursor < count and stream[cursor][0] <= clock:
             arrival, i = stream[cursor]
-            item = dict(
-                ref=f"D{i}",
-                crates=rng.randint(1, 6),
-                age_seconds=0,
-                lat=51.96 + rng.uniform(-0.02, 0.02),
-                lon=7.63 + rng.uniform(-0.03, 0.03),
+            item = (
+                demand[i]
+                if demand is not None
+                else dict(
+                    ref=f"D{i}",
+                    crates=rng.randint(1, 6),
+                    age_seconds=0,
+                    lat=51.96 + rng.uniform(-0.02, 0.02),
+                    lon=7.63 + rng.uniform(-0.03, 0.03),
+                )
             )
             rows, stock = receive(rows, stock, arrival, config, [item])
             cursor += 1

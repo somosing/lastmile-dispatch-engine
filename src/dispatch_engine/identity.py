@@ -211,7 +211,20 @@ def logout(auth: HTTPAuthorizationCredentials = Depends(HTTPBearer())):
 
 @router.get("/v1/auth/me")
 def me(a=Depends(principal)):
-    return dict(name=a.name, role=a.role, admin=isinstance(a, Identity) and a.admin)
+    info = dict(name=a.name, role=a.role, admin=isinstance(a, Identity) and a.admin)
+    if a.role == "driver":
+        info["queue_scope"] = token_digest(f"{a.depot}/{getattr(a, 'id', a.name)}")
+    return info
+
+
+@router.post("/v1/auth/logout-all", status_code=204)
+def logout_all(a=Depends(principal)):
+    if not isinstance(a, Identity):
+        raise HTTPException(403, "Organisation account required")
+    with Session.begin() as s:
+        actor = s.get(Identity, a.id, with_for_update=True)
+        s.execute(delete(LoginSession).where(LoginSession.identity == actor.id))
+        audit(s, actor, actor, "logout_all")
 
 
 @router.get("/v1/organisation/members")

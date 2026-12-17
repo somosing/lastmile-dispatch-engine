@@ -1,3 +1,7 @@
+export class HttpError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
 export async function identityRequest(
   path: string,
   token = "",
@@ -12,10 +16,11 @@ export async function identityRequest(
     },
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
+    signal: AbortSignal.timeout(20000),
   });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new Error(
+    throw new HttpError(response.status,
       typeof data.detail === "string" ? data.detail : "Request failed",
     );
   }

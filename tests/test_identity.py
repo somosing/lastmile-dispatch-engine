@@ -189,3 +189,12 @@ def test_checkout_capacity_and_retry(env, monkeypatch):
 
     with sessions() as s:
         assert s.query(OrderEvent).filter_by(depot=tenant).count() == 3
+
+
+def test_logout_all(env):
+    req, login, _ = env
+    identity.create_organisation("North", "admin@north.test", PASSWORD)
+    a, b = login("admin@north.test"), login("admin@north.test")
+    req("POST", "/v1/auth/logout-all", a, status=204)
+    for token in [a, b]:
+        req("GET", "/v1/auth/me", token, status=401)

@@ -77,6 +77,19 @@ def road_legs(points, timeout=5.0):
             data = json.loads(response.read(4_000_000))
         if data.get("code") != "Ok":
             raise RoutingError("OSRM could not route the depot zones")
+        # Reject coordinates snapped too far away from the requested address.
+        limit = float(os.getenv("OSRM_MAX_SNAP_METRES", "200"))
+        if not math.isfinite(limit) or limit <= 0:
+            raise RoutingError("Invalid road snap threshold")
+        for key in ("sources", "destinations"):
+            nodes = data[key]
+            if len(nodes) != len(points) or any(
+                type(node["distance"]) not in (int, float)
+                or not math.isfinite(node["distance"])
+                or not 0 <= node["distance"] <= limit
+                for node in nodes
+            ):
+                raise RoutingError("Location too far from a routable road")
         matrices = [data[k] for k in ("distances", "durations")]
         if any(
             len(m) != len(points) or any(len(row) != len(points) for row in m) for m in matrices

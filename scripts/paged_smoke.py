@@ -45,6 +45,12 @@ def main():
                         password_hash=password_hash,
                     )
                 )
+        from dispatch_engine.seed_depot import seed as seed_route
+        from unittest.mock import patch
+
+        with patch.object(depot, "Session", sessions):
+            keys = depot.provision()
+            seed_route(keys)
         engine.dispose()
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
@@ -128,6 +134,24 @@ def main():
                     )
                     warehouse = sign_in("warehouse", "/console")
                     warehouse.get_by_text("Load older orders").click()
+                    driver = browser.new_page()
+                    driver.set_default_timeout(12000)
+                    driver.on("pageerror", lambda e: errors.append(str(e)))
+                    driver.goto(base + "/driver")
+                    driver.get_by_text("Use demo key").click()
+                    driver.get_by_label("Driver key").fill(keys["driver-1"])
+                    driver.get_by_text("Sign in", exact=True).click()
+                    button = driver.get_by_text("Confirm delivery", exact=True)
+                    button.wait_for()
+                    driver.context.set_offline(True)
+                    button.click()
+                    driver.get_by_text("Stop saved on this device",exact=False).wait_for()
+                    saved = driver.evaluate("JSON.stringify(localStorage)")
+                    assert keys["driver-1"] not in saved and "command_id" in saved
+                    driver.context.set_offline(False)
+                    driver.wait_for_function("() => localStorage.length === 0")
+                    driver.get_by_role("status").wait_for(state="hidden")
+                    print("PASS offline delivery and automatic sync")
                     assert not errors, errors
                     browser.close()
                 print(

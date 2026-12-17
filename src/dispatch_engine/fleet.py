@@ -19,14 +19,7 @@ def receive(orders, available, clock, config, incoming):
             picks, clock, config["pick_setup"] + item["crates"] * config["pick_rate"]
         )
         due = clock - item["age_seconds"] + PROMISE
-        direct = (
-            ceil(
-                distance_m(DEPOT, (item["lat"], item["lon"]), 1.35)
-                * 3.6
-                / config.get("speed_kmh", 25)
-            )
-            + SERVICE
-        )
+        direct = travel(config)(DEPOT, (item["lat"], item["lon"]))[1] + SERVICE
         earliest_load_end = (
             pick["end"] + config["load_setup"] + item["crates"] * config["load_rate"]
         )
@@ -214,7 +207,7 @@ def travel(config):
                 raise RoutingError("Missing road leg in planning matrix") from exc
         if (a, b) not in cache:
             distance = distance_m(a, b, 1.35)
-            cache[a, b] = distance, round(distance * 3.6 / config.get("speed_kmh", 25))
+            cache[a, b] = distance, ceil(distance * 3.6 / config.get("speed_kmh", 25))
         return cache[a, b]
 
     return legs

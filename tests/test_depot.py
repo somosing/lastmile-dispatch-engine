@@ -240,7 +240,13 @@ def test_depot_uses_road_matrix_and_fails_closed(call, monkeypatch):
 
     def response(url, **kwargs):
         data = (
-            dict(code="Ok", distances=matrix, durations=matrix)
+            dict(
+                code="Ok",
+                sources=[{"distance": 0}] * 6,
+                destinations=[{"distance": 0}] * 6,
+                distances=matrix,
+                durations=matrix,
+            )
             if "/table/" in url
             else dict(
                 code="Ok",
@@ -255,3 +261,18 @@ def test_depot_uses_road_matrix_and_fails_closed(call, monkeypatch):
         assert call("dispatch-1", "/overview")["routing_mode"] == "osrm"
         assert len(call("dispatch-1", f"/routes/{driver}/geometry")["points"]) == 2
         call("customer-1", f"/routes/{driver}/geometry", status=403)
+
+
+def test_driver_replay(call):
+    call("customer-1", "/orders", dict(key=str(uuid4()), stop=1, crates=2))
+    path = "/orders/MS-1001"
+    for version, action in enumerate(["pick", "pack"], 1):
+        call("warehouse-1", path, dict(version=version, action=action))
+    call("dispatch-1", "/dispatch", {})
+    cmd = dict(action="deliver", version=4, command_id=str(uuid4()))
+    first = call("driver-1", path, cmd)
+    assert call("driver-1", path, cmd) == first
+    assert "command_hash" not in str(first)
+    assert len(first["orders"][0]["events"]) == 5
+    call("driver-1", path, dict(cmd, action="absent"), 409)
+    call("driver-2", path, cmd, 404)

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { identityRequest } from "./auth";
 import { labels, time } from "./types";
 import type { Board, Order } from "./types";
+import { pendingStop, save, clear, sync, type Command } from "./outbox";
 import { Icon } from "./icons";
 
 async function depotRequest(
@@ -50,23 +51,45 @@ export function Driver() {
       }
     }
   }, []);
+  const [scope, setScope] = useState("");
+  const [queued, setQueued] = useState<Command>();
+  const [notice, setNotice] = useState("");
   useEffect(() => {
-    if (!token) return;
+    if (!token || !scope) return;
     let live = true;
+    let running = false;
     const poll = async () => {
+      if (running) return;
+      running = true;
       try {
+        const item = pendingStop(scope);
+        if (live) setQueued(item);
+        if (item) {
+          const message = await sync(scope, token, item);
+          if (!live) return;
+          setNotice(message);
+          if (message) return;
+        }
         const next: Board = await depotRequest(token);
-        if (live) setBoard(next);
+        if (live) {
+          setBoard(next);
+          setQueued(pendingStop(scope));
+          setNotice("");
+          setError("");
+        }
       } catch (e) {
         if (live) setError(e instanceof Error ? e.message : "Refresh failed");
-      }
+      } finally { running = false; }
     };
-    const timer = window.setInterval(() => void poll(), 5000);
+    void poll();
+    const timer = window.setInterval(poll, 5000);
+    window.addEventListener("online", poll);
     return () => {
       live = false;
       window.clearInterval(timer);
+      window.removeEventListener("online", poll);
     };
-  }, [token]);
+  }, [token, scope, queued?.body.command_id]);
   const openCount = work.length;
   useEffect(() => {
     if (token && sharing && openCount === 0) void stopSharing(token);
@@ -104,6 +127,9 @@ export function Driver() {
       );
       if (me.role !== "driver") throw Error("A driver account is required.");
       const next: Board = await depotRequest(credential);
+      if (!me.queue_scope) throw Error("Update the driver API before signing in.");
+      setQueued(pendingStop(me.queue_scope));
+      setScope(me.queue_scope);
       setToken(credential);
       setBoard(next);
       setPassword("");
@@ -160,10 +186,14 @@ export function Driver() {
       { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
     );
   }
-  async function signOut() {
+  async function signOut(all = false) {
     if (sharing) await stopSharing(token);
-    if (token.startsWith("lm_"))
+    if (all) {
+      try { await identityRequest("/v1/auth/logout-all", token); }
+      catch { setError("Could not revoke sessions. Reconnect and retry."); return; }
+    } else if (token.startsWith("lm_"))
       await identityRequest("/v1/auth/logout", token).catch(() => {});
+    setScope(""); setQueued(undefined); setNotice("");
     setToken("");
     setBoard(undefined);
     setError("");
@@ -176,14 +206,11 @@ export function Driver() {
     setBusy(true);
     setError("");
     try {
-      setBoard(
-        await depotRequest(
-          token,
-          "/orders/" + o.ref,
-          { version: o.version, action, cash },
-          "POST",
-        ),
-      );
+      const item = { ref: o.ref, created: Date.now(),
+        body: { command_id: crypto.randomUUID(), version: o.version, action, cash } };
+      save(scope, item);
+      setQueued(item);
+      setNotice("Saving stop…");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Update failed");
     } finally {
@@ -272,6 +299,18 @@ export function Driver() {
         </div>
         <button onClick={() => void signOut()}>Sign out</button>
       </header>
+      {token.startsWith("lm_") && <button onClick={() => void signOut(true)}>Sign out all devices</button>}
+      {queued && <section className="panel" role="status">
+        <b>{queued.ref} · {queued.body.action} pending</b>
+        <p>{notice || "Waiting for server confirmation. Do not collect cash twice."}</p>
+        {notice.startsWith("Review") || notice.includes("expired") ?
+          <button onClick={() => {
+            if (!confirm("Confirmed with dispatch? This discards the saved update on this device.")) return;
+            clear(scope, queued);
+            setQueued(pendingStop(scope));
+            setNotice("");
+          }}>Clear after review</button> : null}
+      </section>}
       <p className="note">
         Review stops while safely parked. Location sharing works while this page
         is open.
@@ -348,7 +387,7 @@ export function Driver() {
                 {o.crates} {o.items ? "load slots" : "crates"} · Due{" "}
                 {time(o.due)} · ETA {time(o.eta)}
               </p>
-              {o.state === "assigned" && o === assigned[0] && (
+              {o.state === "assigned" && o === assigned[0] && !queued && (
                 <>
                   {o.payment === "cash" ? (
                     <PaymentForm
