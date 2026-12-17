@@ -27,11 +27,17 @@ def rotate(key):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rotate", action="store_true", help="Replace every key in one depot")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--rotate", action="store_true", help="Replace every key in one depot")
+    mode.add_argument("--seed", action="store_true", help="Create a new depot with sample orders")
     args = parser.parse_args()
     try:
         keys = rotate(getpass("Current dispatch key: ")) if args.rotate else depot.provision()
     except ValueError as exc:
         parser.error(str(exc))
+    if args.seed:
+        from .seed_depot import seed
+
+        seed(keys)
     for name, key in sorted(keys.items()):
         print(f"{name:14} {key}")

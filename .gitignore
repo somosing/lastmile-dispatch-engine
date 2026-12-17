@@ -13,3 +13,5 @@ htmlcov/
 .ruff_cache/
 .mypy_cache/
 data/osrm/
+frontend/node_modules/
+frontend/*.tsbuildinfo

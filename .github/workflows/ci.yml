@@ -11,6 +11,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - run: git diff --exit-code -- src/dispatch_engine/ops_dist
       - run: pip install uv==0.13.12
       - run: uv sync --locked --group browser
       - run: uv run ruff check src tests scripts benchmarks alembic
@@ -29,6 +37,7 @@ jobs:
       - run: uv run --group browser python scripts/fleet_smoke.py
       - run: uv run --group browser python scripts/incident_smoke.py
       - run: docker compose exec -T api python -m dispatch_engine.demo_depot | uv run --group browser python scripts/console_smoke.py
+      - run: docker compose exec -T api python -m dispatch_engine.demo_depot --seed | uv run --group browser python scripts/ops_smoke.py
       - run: uv run python scripts/fleet_experiment.py --scenarios 10 --seed 42
       - run: uv run python scripts/warehouse_experiment.py --days 10 --seed 42
       - run: uv run python scripts/fault_test.py --confirm-local --output /tmp/dispatch-faults.json

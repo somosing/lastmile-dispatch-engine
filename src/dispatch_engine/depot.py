@@ -307,3 +307,23 @@ def day(seed: int = 42, vans: int = 3, a=Depends(user)):
     if not 1 <= vans <= 6:
         raise HTTPException(422, "Choose 1–6 vans")
     return [replay(seed, p, vans=vans) for p in ("sequential", "adaptive")]
+
+
+@router.get("/v1/depot/overview")
+def overview(a=Depends(user)):
+    require(a, "dispatch")
+    from .warehouse import DEPOT
+
+    with Session() as s:
+        d = s.get(Depot, a.depot)
+        return dict(
+            board=view(d, a), depot=DEPOT, stops=STOPS, drivers=["driver-1", "driver-2", "driver-3"]
+        )
+
+
+@router.get("/ops", include_in_schema=False)
+def operations_workspace():
+    from fastapi.responses import FileResponse
+    from pathlib import Path
+
+    return FileResponse(Path(__file__).parent / "ops_dist" / "index.html")

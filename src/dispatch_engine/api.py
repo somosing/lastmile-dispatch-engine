@@ -135,3 +135,6 @@ from .fleet_api import router as fleet_router
 app.include_router(fleet_router)
 from .depot import router as depot_router
 app.include_router(depot_router)
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
+app.mount("/ops-assets", StaticFiles(directory=Path(__file__).parent / "ops_dist", check_dir=False), name="ops-assets")

@@ -152,3 +152,17 @@ def test_bay_booking_carries_across_dispatch_calls(call):
     previous = next(o for o in rows[:2] if o["bay"] == rows[2]["bay"])
     assert rows[2]["load_start"] >= previous["depart"]
     assert "bay" not in call("customer-1")["orders"][0]
+
+
+def test_overview_and_seed(call):
+    from dispatch_engine import seed_depot
+
+    seed_depot.seed(call.keys)
+    result = call("dispatch-1", "/overview")
+    assert len(result["stops"]) == 5
+    assert len(result["drivers"]) == 3
+    states = {o["state"] for o in result["board"]["orders"]}
+    assert {"accepted", "picking", "packed", "absent", "delivered"} <= states
+    call("customer-1", "/overview", status=403)
+    call("driver-1", "/overview", status=403)
+    call("outside", "/overview")

@@ -1,5 +1,11 @@
 # LastMile Dispatch Engine
 
+## Dispatcher workspace
+
+[Open the operations workspace guide](docs/operations-workspace.md) for the React dashboard, seeded demo and role workflow. It includes route views, workload, vehicle capacity and deadline risks.
+
+![Dispatcher workspace](docs/operations-workspace.png)
+
 ## Recovering missed deliveries
 
 [Run the five-role depot exercise](docs/depot-console.md#missed-stop-exercise). A driver reports a missed stop. Care checks a new time, dispatch sees revised stops and warehouse staff reconcile returned stock. On [1,000 synthetic cases](docs/depot-console.md#paired-experiment), searching retry positions kept all deadlines feasible in 879 cases compared with 735 when always retrying last.

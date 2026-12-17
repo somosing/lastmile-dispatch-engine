@@ -324,6 +324,9 @@
       $("login").hidden = true;
       $("user").textContent = data.name + " · Münster";
       $("nav").innerHTML =
+        (data.role === "dispatch"
+          ? '<a href="/ops" style="color:#b4edaf">Operations workspace</a>'
+          : "") +
         '<button onclick="reloadBoard()" class="' +
         (mode === "orders" ? "active" : "") +
         '">Orders</button>' +
