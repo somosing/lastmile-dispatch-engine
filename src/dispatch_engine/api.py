@@ -185,3 +185,17 @@ async def deployment_boundary(request: Request, call_next):
     return response
 from .grocery import router as grocery_router
 app.include_router(grocery_router)
+from .resources import router as resources_router
+app.include_router(resources_router)
+
+
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
+
+
+@app.exception_handler(RequestValidationError)
+async def safe_validation(request, exc):
+    if request.url.path.startswith(("/v1/auth/", "/v1/organisation/", "/v1/depot/")):
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"detail":"Check the supplied fields and formats"}, status_code=422)
+    return await request_validation_exception_handler(request, exc)

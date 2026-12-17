@@ -1,0 +1,16 @@
+{
+  "slot_only": {
+    "orders": 1200,
+    "planned": 1200,
+    "routes": 209,
+    "invalid_routes": 122,
+    "orders_on_valid_routes": 440
+  },
+  "shift_aware": {
+    "orders": 1200,
+    "planned": 1185,
+    "routes": 278,
+    "invalid_routes": 0,
+    "orders_on_valid_routes": 1185
+  }
+}

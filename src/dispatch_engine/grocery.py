@@ -224,7 +224,7 @@ def checkout(body: Checkout, a=Depends(depot.user)):
                 raise HTTPException(409, "Order key reused")
             return dict(ref=existing.ref, due=x["due"], total=x["total"])
         items = []
-        subtotal = deposit = cases = 0
+        subtotal = deposit = cases = grams = 0
         groups = {}
         ref = f"MS-{d.next_order}"
         for sku, qty in sorted(quantities.items()):
@@ -235,6 +235,7 @@ def checkout(body: Checkout, a=Depends(depot.user)):
             items.append(
                 dict(sku=sku, qty=qty, name=p.name, pack=p.pack, cents=p.cents, pfand=p.pfand)
             )
+            grams += p.grams * qty
             subtotal += p.cents * qty
             deposit += p.pfand * qty
             if p.grams > 10000 or p.pfand >= 150:
@@ -248,7 +249,15 @@ def checkout(body: Checkout, a=Depends(depot.user)):
         if slots > 20:
             raise HTTPException(409, "Order exceeds van capacity")
         stamp = now()
+        from .resources import locate
+        from .identity import Organisation
+
+        org = s.get(Organisation, d.id)
         o = dict(
+            **locate(s, d, body),
+            seller=org.name if org else "Münster demo",
+            payment="cash",
+            grams=grams,
             ref=ref,
             customer=a.name,
             key=str(body.key),

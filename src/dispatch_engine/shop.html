@@ -172,6 +172,36 @@
         flex-wrap: wrap;
       }
     }
+    #receipt {
+      width: min(95vw, 510px);
+      border: 0;
+      border-radius: 16px;
+      color: #143d34;
+      padding: 24px;
+      overflow-wrap: anywhere;
+    }
+    #receipt::backdrop {
+      background: #102e2dbb;
+    }
+    #receipt p {
+      padding: 7px 0;
+      border-bottom: 1px solid #d5dfd9;
+    }
+    @media print {
+      body > *:not(#receipt),
+      #receipt button {
+        display: none !important;
+      }
+      #receipt[open] {
+        position: static;
+        width: auto;
+        max-height: none;
+        overflow: visible;
+      }
+      #receipt::backdrop {
+        background: none;
+      }
+    }
   </style>
   <header>
     <b>LastMile / Markt</b><a href="#cart" id="count" hidden></a
@@ -228,6 +258,9 @@
                 minlength="4"
                 autocomplete="street-address" /></label
             ><label>PLZ · Münster<select id="zip"></select></label
+            ><small
+              >Barzahlung bei Lieferung. Leergut nur im bestellten Gebinde und
+              bis zur bestellten Menge.</small
             ><button id="send">Bestellung aufgeben</button>
           </form>
         </aside>
@@ -238,6 +271,7 @@
       </section>
     </div>
   </main>
+  <dialog id="receipt"></dialog>
   <script>
     const $ = (id) => document.getElementById(id),
       euro = (n) =>
@@ -352,6 +386,66 @@
       delivered: "Geliefert",
       cancelled: "Storniert",
     };
+    function receipt(o) {
+      const r = o.receipt,
+        d = $("receipt");
+      d.replaceChildren();
+      node(d, "strong", o.seller + " · Münster");
+      node(d, "h2", "Zahlungsbeleg · " + o.ref);
+      node(
+        d,
+        "small",
+        r.number +
+          " · " +
+          new Date(r.at).toLocaleString("de-DE", { timeZone: "Europe/Berlin" }),
+      );
+      for (const i of o.items)
+        node(
+          d,
+          "p",
+          i.qty +
+            " × " +
+            i.name +
+            " · " +
+            i.pack +
+            " · " +
+            euro(i.cents * i.qty),
+        );
+      node(
+        d,
+        "p",
+        "Warenwert " + euro(o.subtotal) + " · Pfand " + euro(o.pfand),
+      );
+      for (const i of r.empties)
+        node(
+          d,
+          "p",
+          "Leergut " + i.qty + " × " + i.sku + " · −" + euro(i.qty * i.pfand),
+        );
+      if (o.invoice) {
+        node(d, "h2", "Rechnungsentwurf");
+        node(d, "p", o.invoice.issuer + " · " + o.invoice.tax_id);
+        node(d, "p", "Lieferadresse " + o.address);
+        for (const x of o.invoice.lines)
+          node(
+            d,
+            "p",
+            "Netto " +
+              euro(x.net) +
+              " · " +
+              x.rate / 100 +
+              " % USt. " +
+              euro(x.tax) +
+              " · Brutto " +
+              euro(x.gross),
+          );
+      }
+      node(d, "h2", "Bar bezahlt " + euro(r.cents));
+      node(d, "p", "Interner Zahlungsbeleg · keine Steuerrechnung");
+      node(d, "button", "Drucken / PDF").onclick = () => window.print();
+      node(d, "button", "Schließen").onclick = () => d.close();
+      d.showModal();
+    }
     async function historyView() {
       const data = await request("depot");
       $("orders").replaceChildren();
@@ -376,6 +470,9 @@
           "span",
           o.items.map((i) => i.qty + " × " + i.name).join(", "),
         );
+        if (o.receipt)
+          node(line, "button", "Beleg · " + euro(o.receipt.cents)).onclick =
+            () => receipt(o);
         if (o.state === "assigned")
           node(
             line,

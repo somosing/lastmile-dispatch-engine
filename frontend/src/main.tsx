@@ -1,3 +1,4 @@
+import { Resources, CashDesk } from "./Resources";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Icon } from "./icons";
@@ -492,29 +493,68 @@ function App() {
               <div className="fleet-grid">
                 {data.drivers.map((d) => {
                   const jobs = active.filter((o) => o.driver === d);
+                  const free = data.free.find((x) => x.driver === d);
+                  const cap = free?.slots ?? jobs[0]?.vehicle_slots ?? 20;
                   const crates = jobs.reduce((sum, o) => sum + o.crates, 0);
                   return (
                     <article key={d}>
                       <div className="flex-row">
                         <b>Driver {d.split("-")[1]}</b>
-                        <span>{jobs.length ? "Active" : "Available"}</span>
+                        <span>
+                          {jobs.length
+                            ? "Active"
+                            : free
+                              ? "Available"
+                              : orders.some(
+                                    (o) =>
+                                      o.driver === d &&
+                                      o.receipt &&
+                                      !o.handover,
+                                  )
+                                ? "Handover due"
+                                : "Off shift"}
+                        </span>
                       </div>
                       <div className="track">
                         <i
                           style={{
-                            width: Math.min(100, (100 * crates) / 20) + "%",
+                            width: Math.min(100, (100 * crates) / cap) + "%",
                             background: "#087d71",
                           }}
                         />
                       </div>
                       <small>
-                        {crates} / 20 crates · {jobs.length} open stops
+                        {jobs[0]?.vehicle || free?.vehicle || d} · {crates} /{" "}
+                        {cap} slots · {jobs.length} open stops
                       </small>
+                      {jobs.some((o) => o.state === "assigned") && (
+                        <button
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await identityRequest(
+                                "/v1/depot/routes/" + d + "/replan",
+                                key,
+                                { traffic_factor: Number(traffic) },
+                              );
+                              await refresh(key);
+                            } catch (e) {
+                              setError((e as Error).message);
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        >
+                          Replan from GPS
+                        </button>
+                      )}
                     </article>
                   );
                 })}
               </div>
             </section>
+            <CashDesk data={data} />
             <section className="panel risk-panel">
               <div className="panel-head">
                 <div>
@@ -549,7 +589,10 @@ function App() {
           </>
         )}
         {tab === "Organisation" && data.can_manage && (
-          <Organisation token={key} />
+          <>
+            <Resources token={key} data={data} />
+            <Organisation token={key} />
+          </>
         )}
         {tab === "Forecast" && <Forecast token={key} />}
         {tab !== "Overview" && tab !== "Organisation" && tab !== "Forecast" && (

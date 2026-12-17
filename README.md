@@ -2,6 +2,12 @@
 
 **Before upgrading an existing deployment**, read the [0010 maintenance procedure and production readiness review](docs/production-readiness.md).
 
+## Connected operations
+
+[Upgrade the markt stack and run a complete order](docs/connected-operations.md). Configure driver shifts, vehicle payloads and private address coordinates. Verify packs, replan from GPS, collect cash less Pfand and reconcile the handover.
+
+In 100 synthetic waves, the configured fleet scheduled 1,185 of 1,200 orders with zero audited slot, payload or shift violations. It used 278 routes versus 209 under uniform assumptions. [Experiment and limitations](docs/connected-operations.md#evidence-and-reproduction).
+
 ## Grocery ordering
 
 [Set up the German storefront and SKU inventory](docs/groceries.md) for a mixed grocery and beverage order across five roles.

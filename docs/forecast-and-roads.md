@@ -32,8 +32,8 @@ sudo docker compose --profile roads \
 
 Omit `DOCKER_SUDO=1` and `sudo` if your Docker account already has access. Geofabrik provides the [NRW extract](https://download.geofabrik.de/europe/germany/nordrhein-westfalen/index.html). OpenStreetMap data is available under the ODbL. Keep the required attribution in any deployment.
 
-The planner uses directed OSRM distance and duration tables. A missing or unreachable matrix returns an error. It never silently switches to the approximation. Select a driver in the route map and choose **Load road route** to request the planned geometry. The route starts at the depot and follows assigned stops. It is not a GPS trace.
+The planner uses directed OSRM distance and duration tables. A missing or unreachable matrix returns an error. It never silently switches to the approximation. Select a driver in the route map and choose **Load road route** to request the planned geometry. The route starts at the latest eligible GPS fix or the depot and follows assigned stops. It is not a GPS trace.
 
-The dispatcher's traffic scenario multiplies estimated travel times by 1–3. This is a manual sensitivity assumption. OSRM uses its prepared graph and profile. There is no live traffic feed. Published routes retain their scenario for a Care retry. Existing assigned routes are not automatically replanned when the scenario changes.
+The dispatcher's traffic scenario multiplies estimated travel times by 1–3. This is a manual sensitivity assumption. OSRM uses its prepared graph and profile. There is no live traffic feed. Published routes retain their scenario for a Care retry. Use Replan from GPS to apply a new factor to eligible active stops.
 
 Road adapter tests use controlled OSRM responses. A full NRW graph was not built in the development environment. Validate the graph, resource requirements and actual routes locally before using road mode.

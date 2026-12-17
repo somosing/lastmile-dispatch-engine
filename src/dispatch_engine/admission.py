@@ -6,21 +6,26 @@ from math import floor
 from fastapi import HTTPException
 from sqlalchemy.orm import object_session
 
-from .identity import active_drivers
+from .resources import available
 from .fleet import plan
 from .order_store import read_orders
-from .retry import STOPS
+from .retry import point_of
 from .routing import depot_config, RoutingError
 
 
-def check_capacity(depot, candidate, stamp):
+def check_capacity(depot, candidate, stamp, factor=1.25):
     active = read_orders(depot, active=True)
-    busy = {o["driver"] for o in active if o.get("driver")}
-    free = set(active_drivers(object_session(depot), depot.id)) - busy
-    pending = [o for o in active if o["state"] in ("accepted", "picking", "packed")] + [
-        dict(candidate, state="accepted")
-    ]
-    if not free or len(pending) > 30 or sum(o["crates"] for o in pending) > 20 * len(free):
+    free = available(object_session(depot), depot, active, stamp)
+    pending = [o for o in active if o["state"] in ("accepted", "picking", "packed")]
+    if candidate is not None:
+        pending.append(dict(candidate, state="accepted"))
+    if not pending:
+        return
+    if (
+        not free
+        or len(pending) > 30
+        or sum(o["crates"] for o in pending) > sum(v["slots"] for v in free)
+    ):
         raise HTTPException(409, "No free van capacity for a two-hour delivery")
     # Use one serial picker and budget 2 minutes setup plus 45 seconds per crate.
     jobs = []
@@ -28,12 +33,13 @@ def check_capacity(depot, candidate, stamp):
     for o in sorted(pending, key=lambda r: datetime.fromisoformat(r["due"])):
         if o["state"] != "packed":
             ready += 120 + 45 * o["crates"]
-        lat, lon = STOPS[o["stop"] - 1]
+        lat, lon = point_of(o)
         jobs.append(
             dict(
                 ref=o["ref"],
                 lat=lat,
                 lon=lon,
+                grams=o.get("grams", o["crates"] * 20000),
                 crates=o["crates"],
                 decision="accepted",
                 pick=dict(end=ready if o["state"] != "packed" else 0),
@@ -43,11 +49,16 @@ def check_capacity(depot, candidate, stamp):
     try:
         config = dict(
             vans=len(free),
+            fleet=free,
             bays=2,
             shift_end=10800,
             load_setup=60,
             load_rate=45,
-            **depot_config(1.25),
+            **(
+                depot_config(factor, [point_of(o) for o in pending])
+                if any(o.get("point") for o in pending)
+                else depot_config(factor)
+            ),
         )
     except RoutingError as exc:
         raise HTTPException(503, "Cannot verify travel times for checkout") from exc

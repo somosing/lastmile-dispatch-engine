@@ -86,7 +86,16 @@ def schedule(sequences, orders, clock, config, reserved, legs):
     # Give the van carrying the most urgent order first access to the bay.
     active.sort(key=lambda pair: (min(orders[r]["due"] for r in pair[1]), pair[0]))
     for van, seq in active:
-        if sum(orders[r]["crates"] for r in seq) > 20:
+        vehicle = config.get("fleet", [])[van] if config.get("fleet") else {}
+        if (
+            sum(
+                orders[r]["grams"] if "grams" in orders[r] else orders[r]["crates"] * 20000
+                for r in seq
+            )
+            > vehicle.get("payload_kg", 400) * 1000
+        ):
+            return None
+        if sum(orders[r]["crates"] for r in seq) > vehicle.get("slots", 20):
             return None
         ready = max(clock, *(orders[r]["pick"]["end"] for r in seq))
         load = config["load_setup"] + sum(orders[r]["crates"] for r in seq) * config["load_rate"]
@@ -104,7 +113,7 @@ def schedule(sequences, orders, clock, config, reserved, legs):
         start, bay = free_loading(ready, load, tour, bays, vans[van])
         depart = start + load
         returned = depart + tour
-        if returned > config["shift_end"]:
+        if returned > vehicle.get("seconds", config["shift_end"]):
             return None
         point, at, stops = DEPOT, depart, []
         for ref in seq:

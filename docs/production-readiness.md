@@ -19,9 +19,9 @@ For Helm, scale old writers to zero before the migration hook. Do not rely on or
 
 ## Checkout
 
-Organisation accounts need at least one enabled driver. Checkout checks stock, open work, two loading bays, capacity and every queued deadline under the depot lock. It assumes one picker, 120 seconds of setup plus 45 seconds per crate, 20 crates per van and 25% extra travel time. It considers one departure per free driver and up to 30 pending orders. Duplicate submissions with the same customer key return existing work. A capacity rejection returns 409 and a routing outage returns 503. Neither consumes stock. Legacy random-key demo accounts retain the previous stock-only behaviour.
+Organisation accounts need at least one enabled driver. Checkout checks stock, open work, two loading bays, capacity and every queued deadline under the depot lock. It assumes one picker, 120 seconds of setup plus 45 seconds per crate, configured vehicle limits (20 slots by default) and 25% extra travel time. It considers one departure per free driver and up to 30 pending orders. Duplicate submissions with the same customer key return existing work. A capacity rejection returns 409 and a routing outage returns 503. Neither consumes stock. Legacy random-key demo accounts retain the previous stock-only behaviour.
 
-This is a feasibility check at acceptance. It does not reserve shifts, guarantee punctuality, verify that an enabled driver is on duty or predict late warehouse work. Test with `python scripts/order_race.py` against a disposable migrated PostgreSQL database only. It creates a test organisation.
+This is a feasibility check at acceptance. [Scheduled mode](connected-operations.md) checks configured shifts and rechecks pending grocery commitments at dispatch. Actual attendance, punctuality and picker delays remain uncertain. Test with `python scripts/order_race.py` against a disposable migrated PostgreSQL database only. It creates a test organisation.
 
 ## Remaining release criteria
 

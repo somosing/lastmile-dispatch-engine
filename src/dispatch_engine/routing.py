@@ -100,14 +100,23 @@ def road_legs(points, timeout=5.0):
         raise RoutingError("OSRM depot matrix unavailable or malformed") from exc
 
 
-def depot_config(traffic_factor=1.0):
+def depot_config(traffic_factor=1.0, points=None):
     from .retry import STOPS
     from .warehouse import DEPOT
 
     if not 1 <= traffic_factor <= 3:
         raise RoutingError("Traffic factor must be between 1 and 3")
     if depot_mode() == "osrm":
-        matrix = road_legs([DEPOT, *STOPS])
+        matrix = road_legs(
+            list(
+                dict.fromkeys(
+                    [
+                        DEPOT,
+                        *(STOPS if points is None or all(p in STOPS for p in points) else points),
+                    ]
+                )
+            )
+        )
         return {
             "leg_matrix": {
                 key: (distance, math.ceil(seconds * traffic_factor))

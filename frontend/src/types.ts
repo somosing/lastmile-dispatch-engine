@@ -9,8 +9,31 @@ export type State =
   | "delivered"
   | "cancelled";
 export type Order = {
+  point?: Point;
+  vehicle?: string;
+  vehicle_slots?: number;
+  grams?: number;
+  total?: number;
+  payment?: string;
+  receipt?: {
+    cents: number;
+    credit: number;
+    empties: { sku: string; qty: number }[];
+  };
+  handover?: {
+    cents: number;
+    matched: boolean;
+    variance: number;
+    empties: Record<string, number>;
+  };
   address?: string;
-  items?: {sku:string; qty:number; name:string; pack:string}[];
+  items?: {
+    sku: string;
+    qty: number;
+    name: string;
+    pack: string;
+    pfand: number;
+  }[];
   ref: string;
   stop: number;
   crates: number;
@@ -50,6 +73,13 @@ export type Overview = {
   depot: Point;
   stops: Point[];
   drivers: string[];
+  free: {
+    driver: string;
+    vehicle?: string;
+    slots: number;
+    payload_kg: number;
+  }[];
+  scheduled: boolean;
 };
 export const labels: Record<State, string> = {
   accepted: "Accepted",

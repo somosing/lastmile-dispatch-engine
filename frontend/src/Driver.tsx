@@ -168,7 +168,11 @@ export function Driver() {
     setBoard(undefined);
     setError("");
   }
-  async function change(o: Order, action: "deliver" | "absent") {
+  async function change(
+    o: Order,
+    action: "deliver" | "absent",
+    cash?: Payment,
+  ) {
     setBusy(true);
     setError("");
     try {
@@ -176,7 +180,7 @@ export function Driver() {
         await depotRequest(
           token,
           "/orders/" + o.ref,
-          { version: o.version, action },
+          { version: o.version, action, cash },
           "POST",
         ),
       );
@@ -315,19 +319,53 @@ export function Driver() {
                 <span>{labels[o.state]}</span>
               </div>
               <p>
-                {o.address && <strong>{o.address}<br/></strong>}
-                {o.items?.map(i=><span key={i.sku}>{i.qty} × {i.name} · {i.pack}<br/></span>)}
-                {o.crates} {o.items?"load slots":"crates"} · Due {time(o.due)} · ETA {time(o.eta)}
+                {o.vehicle && (
+                  <strong>
+                    {o.vehicle} · {Math.ceil((o.grams ?? 0) / 100) / 10} kg
+                    <br />
+                  </strong>
+                )}
+                {o.point && (
+                  <a
+                    href={`geo:${o.point[0]},${o.point[1]}?q=${o.point[0]},${o.point[1]}`}
+                  >
+                    Open in maps
+                    <br />
+                  </a>
+                )}
+                {o.address && (
+                  <strong>
+                    {o.address}
+                    <br />
+                  </strong>
+                )}
+                {o.items?.map((i) => (
+                  <span key={i.sku}>
+                    {i.qty} × {i.name} · {i.pack}
+                    <br />
+                  </span>
+                ))}
+                {o.crates} {o.items ? "load slots" : "crates"} · Due{" "}
+                {time(o.due)} · ETA {time(o.eta)}
               </p>
               {o.state === "assigned" && o === assigned[0] && (
                 <>
-                  <button
-                    className="primary"
-                    disabled={busy}
-                    onClick={() => void change(o, "deliver")}
-                  >
-                    Confirm delivery
-                  </button>
+                  {o.payment === "cash" ? (
+                    <PaymentForm
+                      key={o.ref}
+                      busy={busy}
+                      order={o}
+                      onPay={(c) => void change(o, "deliver", c)}
+                    />
+                  ) : (
+                    <button
+                      className="primary"
+                      disabled={busy}
+                      onClick={() => void change(o, "deliver")}
+                    >
+                      Confirm delivery
+                    </button>
+                  )}
                   <button
                     disabled={busy}
                     onClick={() => void change(o, "absent")}
@@ -347,5 +385,57 @@ export function Driver() {
         )}
       </section>
     </main>
+  );
+}
+
+type Payment = { cents: number; empties: { sku: string; qty: number }[] };
+function PaymentForm({
+  order,
+  busy,
+  onPay,
+}: {
+  order: Order;
+  busy: boolean;
+  onPay: (p: Payment) => void;
+}) {
+  const [qty, set] = useState<Record<string, number>>({});
+  const packs = order.items!.filter((i) => i.pfand > 0);
+  const credit = packs.reduce((c, i) => c + (qty[i.sku] || 0) * i.pfand, 0);
+  const cents = order.total! - credit;
+  const euro = (v: number) =>
+    (v / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+  return (
+    <form
+      className="cash-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onPay({
+          cents,
+          empties: packs
+            .filter((i) => qty[i.sku] > 0)
+            .map((i) => ({ sku: i.sku, qty: qty[i.sku] })),
+        });
+      }}
+    >
+      <b>Cash on delivery · {euro(order.total!)}</b>
+      {packs.map((i) => (
+        <label key={i.sku}>
+          Empty packs · {i.sku} · {i.pack} · {euro(i.pfand)} each
+          <input
+            type="number"
+            min="0"
+            max={i.qty}
+            required
+            defaultValue="0"
+            onChange={(e) => set({ ...qty, [i.sku]: Number(e.target.value) })}
+          />
+        </label>
+      ))}
+      <span>Return credit {euro(credit)}</span>
+      <b>Collect {euro(cents)}</b>
+      <button className="primary" disabled={busy}>
+        Confirm {euro(cents)} received & deliver
+      </button>
+    </form>
   );
 }

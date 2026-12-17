@@ -7,14 +7,18 @@ from .warehouse import DEPOT, SERVICE
 STOPS = [(51.965, 7.636), (51.973, 7.65), (51.957, 7.666), (51.948, 7.619), (51.953, 7.64)]
 
 
+def point_of(order):
+    return tuple(order["point"]) if order.get("point") else STOPS[order["stop"] - 1]
+
+
 def itinerary(sequence, target, origin, stamp, wait, legs=None):
     legs = legs or travel({})
-    point = STOPS[origin - 1]
+    point = STOPS[origin - 1] if isinstance(origin, int) else origin
     at = stamp
     distance = 0
     stops = []
     for order in sequence:
-        dest = STOPS[order["stop"] - 1]
+        dest = point_of(order)
         metres, seconds = legs(point, dest)
         distance += metres
         at += timedelta(seconds=seconds)

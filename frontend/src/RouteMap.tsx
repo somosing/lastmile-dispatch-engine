@@ -47,7 +47,11 @@ export function RouteMap({
     }
   }
   const project = useMemo(() => {
-    const points = [data.depot, ...data.stops];
+    const points = [
+      data.depot,
+      ...data.stops,
+      ...data.board.orders.flatMap((o) => (o.point ? [o.point] : [])),
+    ];
     const cos = Math.cos((data.depot[0] * Math.PI) / 180);
     const xs = points.map((p) => p[1] * cos),
       ys = points.map((p) => p[0]);
@@ -62,7 +66,7 @@ export function RouteMap({
       320 + (p[1] * cos - cx) * scale,
       165 - (p[0] - cy) * scale,
     ];
-  }, [data.depot, data.stops, zoom]);
+  }, [data.depot, data.stops, data.board.orders, zoom]);
   const active = data.board.orders.filter((o) => !closed(o));
   const groups = data.drivers.map((d, i) => ({
     name: d,
@@ -71,7 +75,7 @@ export function RouteMap({
       .filter((o) => o.driver === d && o.state === "assigned")
       .sort((a, b) => (a.position ?? 0) - (b.position ?? 0)),
   }));
-  const coords = (o: Order) => project(data.stops[o.stop - 1]);
+  const coords = (o: Order) => project(o.point ?? data.stops[o.stop - 1]);
   const [dx, dy] = project(data.depot);
   return (
     <section className="panel map-panel">
@@ -209,10 +213,18 @@ export function RouteMap({
                 </g>
               );
             })}
-          {data.stops.map((p, i) => {
+          {[
+            ...new Map(
+              active.map((o) => {
+                const p = o.point ?? data.stops[o.stop - 1];
+                return [p.join(","), p] as const;
+              }),
+            ).values(),
+          ].map((p, i) => {
             const orders = active.filter(
               (o) =>
-                o.stop === i + 1 && (driver === "all" || o.driver === driver),
+                (o.point ?? data.stops[o.stop - 1]).join(",") === p.join(",") &&
+                (driver === "all" || o.driver === driver),
             );
             if (!orders.length) return null;
             const [x, y] = project(p),

@@ -14,9 +14,10 @@ from sqlalchemy import ForeignKey, String, select
 from sqlalchemy.orm import Mapped, mapped_column
 from pydantic import Field
 from .storage import Base, Session, now
+from .settlement import Cash, settle, records, Handover, counts
 from .delivery import Input
 from .fleet import plan
-from .retry import STOPS, insert_retry
+from .retry import STOPS, insert_retry, point_of
 from .day import replay
 from .order_store import read_orders, persist, OrderRow
 
@@ -95,25 +96,57 @@ def record(o, state, a, stamp):
 
 
 def view(d, a):
+    from sqlalchemy.orm import object_session
+
+    from .grocery import Product
+
+    handovers = records(object_session(d), d.id) if a.role in ("warehouse", "dispatch") else {}
     orders = []
     for o in read_orders(d, a):
         if not visible(o, a):
             continue
         row = {k: v for k, v in o.items() if k not in ("key", "customer")}
+        row.pop("billing", None)
+        if a.role not in ("customer", "dispatch"):
+            row.pop("invoice", None)
+        if a.role == "warehouse" and row.get("receipt"):
+            row["receipt"] = True
         if a.role not in ("dispatch", "warehouse"):
             row.pop("picked", None)
             row["events"] = [e for e in o["events"] if "scan" not in e]
         if a.role not in ("dispatch", "warehouse", "driver"):
-            for field in ("bay", "load_start", "depart"):
+            for field in (
+                "bay",
+                "load_start",
+                "depart",
+                "planned_return",
+                "vehicle",
+                "vehicle_slots",
+                "shift_end",
+                "traffic_factor",
+            ):
                 row.pop(field, None)
         if a.role == "customer":
             row.pop("driver", None)
             row["events"] = [dict(state=e["state"], at=e["at"]) for e in row["events"]]
         if a.role != "customer" and not (a.role == "driver" and o["state"] == "assigned"):
             row.pop("address", None)
+        if not (
+            a.role == "dispatch" and o["state"] in ("accepted", "picking", "packed", "assigned")
+        ) and not (a.role == "driver" and o["state"] == "assigned"):
+            row.pop("point", None)
+        if o["ref"] in handovers:
+            row["handover"] = handovers[o["ref"]]
+        if a.role in ("care", "driver"):
+            row.pop("receipt", None)
         orders.append(row)
     return dict(
         name=a.name,
+        grocery=bool(
+            object_session(d).scalar(select(Product.sku).where(Product.depot_id == d.id).limit(1))
+        )
+        if a.role == "customer"
+        else False,
         role=a.role,
         orders=orders,
         stock=d.stock if a.role in ("warehouse", "dispatch") else None,
@@ -154,6 +187,10 @@ def order(body: Basket, a=Depends(user)):
             ) != (body.crates, body.stop):
                 raise HTTPException(409, "Order key reused")
             return view(d, a)
+        from .grocery import Product
+
+        if s.scalar(select(Product.sku).where(Product.depot_id == d.id).limit(1)):
+            raise HTTPException(409, "Use /shop for grocery orders")
         if d.stock < body.crates:
             raise HTTPException(409, "Insufficient crates")
         stamp = now()
@@ -180,6 +217,7 @@ def order(body: Basket, a=Depends(user)):
 
 
 class Change(Input):
+    cash: Cash | None = None
     version: int
     action: Literal[
         "pick", "pack", "deliver", "absent", "retry", "later", "return", "restock", "cancel"
@@ -247,29 +285,43 @@ def change(ref: str, body: Change, a=Depends(user)):
                 o["ready_at"] = (stamp + timedelta(minutes=wait)).isoformat()
                 from .routing import depot_config, RoutingError
 
+                from .resources import origin_for, within_shift
+
+                origin = origin_for(s, d, o["driver"], stamp, point_of(last))
                 try:
                     result = insert_retry(
                         active,
                         o,
-                        last["stop"],
+                        origin,
                         stamp,
                         wait,
-                        depot_config(o.get("traffic_factor", 1)),
+                        depot_config(
+                            o.get("traffic_factor", 1),
+                            [origin, point_of(o), *[point_of(x) for x in active]],
+                        ),
                     )
                 except RoutingError as exc:
                     raise HTTPException(503, str(exc)) from exc
-                if not result:
+                if not result or not within_shift(o, result[0]):
                     raise HTTPException(409, "Retry would miss a deadline. Arrange a depot return.")
                 for pos, (job, eta) in enumerate(result[2], 1):
                     if "initial_eta" not in job:
                         job["initial_eta"] = job["eta"]
-                    job.update(position=pos, eta=eta)
+                    job.update(position=pos, eta=eta, planned_return=result[0].isoformat())
                     if job is not o:
                         record(job, "assigned", a, stamp)
             if state in ("absent", "returning"):
                 if "initial_eta" not in o:
                     o["initial_eta"] = o["eta"]
                 o.pop("eta", None)
+        if state == "delivered" and o.get("payment") == "cash":
+            from .settlement import invoice
+
+            settle(d, o, body.cash, stamp)
+            if o.get("billing"):
+                o["invoice"] = invoice(o, o["billing"])
+        elif body.cash is not None:
+            raise HTTPException(422, "Unexpected payment")
         if state == "returned" and any(
             x.get("driver") == o["driver"] and x["state"] in ("assigned", "absent") for x in rows
         ):
@@ -310,12 +362,13 @@ def assign(a=Depends(user), options: PlanOptions | None = None):
         jobs = []
         for o in rows.values():
             if o["state"] == "packed":
-                lat, lon = STOPS[o["stop"] - 1]
+                lat, lon = point_of(o)
                 jobs.append(
                     dict(
                         ref=o["ref"],
                         lat=lat,
                         lon=lon,
+                        grams=o.get("grams", o["crates"] * 20000),
                         crates=o["crates"],
                         decision="accepted",
                         pick=dict(end=0),
@@ -325,9 +378,9 @@ def assign(a=Depends(user), options: PlanOptions | None = None):
         busy = {
             o["driver"] for o in rows.values() if o["state"] in ("assigned", "absent", "returning")
         }
-        from .identity import active_drivers
+        from .resources import available
 
-        free = [driver for driver in active_drivers(s, a.depot) if driver not in busy]
+        free = available(s, d, rows.values(), stamp)
         if not free or not jobs:
             raise HTTPException(409, "Need a free driver and packed orders")
         from .routing import depot_config, RoutingError
@@ -336,11 +389,12 @@ def assign(a=Depends(user), options: PlanOptions | None = None):
         try:
             config = dict(
                 vans=len(free),
+                fleet=free,
                 bays=2,
                 shift_end=10800,
                 load_setup=60,
                 load_rate=45,
-                **depot_config(factor),
+                **depot_config(factor, [(j["lat"], j["lon"]) for j in jobs]),
             )
         except RoutingError as exc:
             raise HTTPException(503, str(exc)) from exc
@@ -365,7 +419,11 @@ def assign(a=Depends(user), options: PlanOptions | None = None):
             for i, stop in enumerate(route["stops"], 1):
                 o = rows[stop["ref"]]
                 o.update(
-                    driver=free[route["van"]],
+                    driver=free[route["van"]]["driver"],
+                    vehicle=free[route["van"]].get("vehicle"),
+                    vehicle_slots=free[route["van"]]["slots"],
+                    shift_end=free[route["van"]].get("end"),
+                    planned_return=(stamp + timedelta(seconds=route["return_at"])).isoformat(),
                     traffic_factor=factor,
                     bay=route["bay"],
                     load_start=(stamp + timedelta(seconds=route["load_start"])).isoformat(),
@@ -375,6 +433,21 @@ def assign(a=Depends(user), options: PlanOptions | None = None):
                 )
                 record(o, "assigned", a, stamp)
         persist(d, [rows[stop["ref"]] for route in result["routes"] for stop in route["stops"]])
+        if any(
+            o.get("items") and o["state"] in ("accepted", "picking", "packed")
+            for o in rows.values()
+        ):
+            from .admission import check_capacity
+
+            try:
+                check_capacity(d, None, stamp, max(factor, 1.25))
+            except HTTPException as exc:
+                if exc.status_code == 409:
+                    raise HTTPException(
+                        409,
+                        "This dispatch would strand pending orders. Finish picking or add capacity.",
+                    ) from exc
+                raise
         return view(d, a)
 
 
@@ -402,8 +475,12 @@ def overview(a=Depends(user)):
     with Session() as s:
         d = s.get(Depot, a.depot)
         org = s.get(Organisation, a.depot)
+        from .resources import available, settings
+
         return dict(
             board=view(d, a),
+            free=available(s, d, read_orders(d, active=True), now()),
+            scheduled=settings(s, d)["scheduled"],
             depot=DEPOT,
             stops=STOPS,
             drivers=active_drivers(s, a.depot),
@@ -451,7 +528,97 @@ def route_geometry(driver: str, a=Depends(user)):
             )
             if not rows:
                 raise HTTPException(404, "No assigned stops for this driver")
-            points = [DEPOT, *(STOPS[o["stop"] - 1] for o in rows)]
+            from .resources import origin_for
+
+            points = [origin_for(s, d, driver, now(), DEPOT), *(point_of(o) for o in rows)]
         return dict(points=road_geometry(points))
     except RoutingError as exc:
         raise HTTPException(503, str(exc)) from exc
+
+
+@router.post("/v1/depot/orders/{ref}/handover")
+def handover(ref: str, body: Cash, a=Depends(user)):
+    require(a, "warehouse")
+    with Session.begin() as s:
+        d = s.get(Depot, a.depot, with_for_update=True)
+        row = s.get(OrderRow, (d.id, ref))
+        if not row or not row.details.get("receipt"):
+            raise HTTPException(404, "No settled delivery")
+        if s.get(Handover, (d.id, ref)):
+            raise HTTPException(409, "Handover already recorded")
+        receipt = row.details["receipt"]
+        actual = counts(body)
+        expected = {x["sku"]: x["qty"] for x in receipt["empties"]}
+        if set(actual) - {i["sku"] for i in row.details["items"] if i["pfand"]} or body.cents < 0:
+            raise HTTPException(422, "Check cash and pack codes")
+        delta = body.cents - receipt["cents"]
+        record = dict(
+            actor=a.name,
+            at=now().isoformat(),
+            cents=body.cents,
+            empties=actual,
+            variance=delta,
+            matched=delta == 0 and actual == expected,
+        )
+        s.add(Handover(depot=d.id, ref=ref, record=record))
+        return record
+
+
+@router.post("/v1/depot/routes/{driver}/replan")
+def replan(driver: str, options: PlanOptions, a=Depends(user)):
+    """Keep the next stop fixed and search single relocations on the remaining route."""
+    from .resources import origin_for, within_shift
+    from .routing import depot_config, RoutingError
+    from .retry import itinerary
+    from .fleet import travel
+
+    require(a, "dispatch")
+    with Session.begin() as s:
+        d = s.get(Depot, a.depot, with_for_update=True)
+        stamp = now()
+        jobs = sorted(
+            [
+                x
+                for x in read_orders(d, active=True)
+                if x.get("driver") == driver and x["state"] == "assigned"
+            ],
+            key=lambda x: x["position"],
+        )
+        if not jobs:
+            raise HTTPException(409, "No assigned stops")
+        point = origin_for(s, d, driver, stamp, None)
+        if point is None:
+            raise HTTPException(409, "Need a recent local GPS fix within 100 m accuracy")
+        start = max(stamp, datetime.fromisoformat(jobs[0]["depart"]))
+        try:
+            legs = travel(depot_config(options.traffic_factor, [point, *map(point_of, jobs)]))
+
+            def candidates():
+                yield jobs
+                for i in range(1, len(jobs)):
+                    rest = jobs[:i] + jobs[i + 1 :]
+                    for j in range(1, len(jobs)):
+                        if i != j:
+                            yield rest[:j] + [jobs[i]] + rest[j:]
+
+            results = (itinerary(seq, None, point, start, 0, legs) for seq in candidates())
+            best = min(
+                (r for r in results if r and within_shift(jobs[0], r[0])),
+                key=lambda r: r[:2],
+                default=None,
+            )
+        except RoutingError as exc:
+            raise HTTPException(503, str(exc)) from exc
+        if not best:
+            raise HTTPException(409, "No feasible update. Review deadlines and remaining shift.")
+        for pos, (job, eta) in enumerate(best[2], 1):
+            job.setdefault("initial_eta", job["eta"])
+            job.update(
+                eta=eta,
+                position=pos,
+                traffic_factor=options.traffic_factor,
+                planned_return=best[0].isoformat(),
+            )
+            record(job, "assigned", a, stamp)
+        persist(d, jobs)
+        return dict(stops=len(jobs), distance_m=best[1], planned_return=best[0].isoformat())

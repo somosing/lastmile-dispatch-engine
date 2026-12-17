@@ -333,6 +333,29 @@
       </form>
     </section>
     <div id="app"></div>
+    <dialog
+      id="handover"
+      style="border: 0; border-radius: 16px; width: min(92vw, 460px)"
+    >
+      <h2 id="handover-title"></h2>
+      <p>
+        Count cash and complete empty packs independently. Differences are
+        flagged for dispatch.
+      </p>
+      <form id="handover-form" style="display: grid; gap: 14px">
+        <label
+          >Cash counted (€)<input
+            id="amount"
+            type="number"
+            step="0.01"
+            min="0"
+            required
+        /></label>
+        <div id="returns"></div>
+        <button class="primary">Record handover</button>
+        <button type="button" onclick="$('handover').close()">Cancel</button>
+      </form>
+    </dialog>
     <dialog id="picker" aria-labelledby="pick-title">
       <fieldset id="pick-controls">
         <h2 id="pick-title"></h2>
@@ -647,7 +670,8 @@
           care: "Customer Care",
         }[role] +
         '</h1><button onclick="reloadBoard()">Refresh</button></div>';
-      if (role === "customer")
+      if(role==="customer"&&data.grocery)html+='<section><a href="/shop">Open grocery shop →</a></section>';
+      else if (role === "customer")
         html +=
           '<section><h2>Order water crates</h2><form id="basket"><label>Delivery zone<select id="zone">' +
           [1, 2, 3, 4, 5]
@@ -798,6 +822,45 @@
       if ($("pick-controls").disabled) e.preventDefault();
     };
     picker.onclose = () => reloadBoard();
+    function handover(ref) {
+      const o = data.orders.find((x) => x.ref === ref);
+      $("handover-title").textContent = ref + " · " + o.driver;
+      $("amount").value = "";
+      $("returns").replaceChildren();
+      const inputs = o.items
+        .filter((i) => i.pfand)
+        .map((i) => {
+          const label = document.createElement("label");
+          label.textContent = i.sku + " · " + i.pack;
+          const field = document.createElement("input");
+          Object.assign(field, {
+            type: "number",
+            min: "0",
+            max: "50",
+            required: true,
+            value: "0",
+          });
+          label.append(field);
+          $("returns").append(label);
+          return { sku: i.sku, field };
+        });
+      $("handover-form").onsubmit = (e) => {
+        e.preventDefault();
+        const body = {
+          cents: Math.round(Number($("amount").value) * 100),
+          empties: inputs
+            .map((i) => ({ sku: i.sku, qty: Number(i.field.value) }))
+            .filter((i) => i.qty),
+        };
+        $("handover").close();
+        run(async () => {
+          await api("/orders/" + ref + "/handover", body);
+          data = await api();
+          render();
+        });
+      };
+      $("handover").showModal();
+    }
     function list() {
       const { role, orders } = data;
       let rows = orders.filter((o) => filter === "all" || o.state === filter);
@@ -864,9 +927,19 @@
                 ? "Finish earlier stops first"
                 : role === "warehouse" && o.items && o.state === "picking"
                   ? `<button class="primary" onclick="openPick('${o.ref}')">Verify items</button>`
-                  : action
-                    ? btn(...action)
-                    : "") +
+                  : role === "driver" &&
+                      o.state === "assigned" &&
+                      o.payment === "cash"
+                    ? '<a href="/driver">Collect cash in driver app</a>'
+                    : role === "warehouse" && o.receipt
+                      ? o.handover
+                        ? o.handover.matched
+                          ? "Handover matched"
+                          : "Discrepancy · notify dispatch"
+                        : `<button onclick="handover('${o.ref}')">Count cash & empties</button>`
+                      : action
+                        ? btn(...action)
+                        : "") +
               (role === "care" && action
                 ? btn("later", "Available in 15 min") +
                   btn("return", "Request return")
