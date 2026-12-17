@@ -1,5 +1,9 @@
 # LastMile Dispatch Engine
 
+## Organisation access
+
+[Create an organisation and individual accounts](docs/organisation-access.md). Administrators manage members and roles from the dispatcher workspace. The local prototype supports revocable sessions and password changes.
+
 ## Dispatcher workspace
 
 [Open the operations workspace guide](docs/operations-workspace.md) for the React dashboard, seeded demo and role workflow. It includes route views, workload, vehicle capacity and deadline risks.

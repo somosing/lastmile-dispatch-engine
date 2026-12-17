@@ -2,10 +2,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Icon } from "./icons";
 import { RouteMap } from "./RouteMap";
+import { identityRequest } from "./auth";
+import { Organisation, PasswordDialog } from "./Organisation";
 import { closed, labels, risk, time } from "./types";
 import type { Order, Overview, State } from "./types";
 import "./style.css";
 
+class RequestError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
 async function request(key: string, path: string, post = false) {
   const res = await fetch("/v1/depot" + path, {
     method: post ? "POST" : "GET",
@@ -14,13 +24,14 @@ async function request(key: string, path: string, post = false) {
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({ detail: "Request failed" }));
-    throw new Error(
+    throw new RequestError(
       typeof body.detail === "string" ? body.detail : "Request failed",
+      res.status,
     );
   }
   return res.json();
 }
-type Tab = "Overview" | "Orders" | "Warehouse" | "Exceptions";
+type Tab = "Overview" | "Orders" | "Warehouse" | "Exceptions" | "Organisation";
 const tabs: { name: Tab; icon: string }[] = [
   { name: "Overview", icon: "grid" },
   { name: "Orders", icon: "box" },
@@ -32,6 +43,7 @@ const titles: Record<Tab, string> = {
   Orders: "Order board",
   Warehouse: "Warehouse workload",
   Exceptions: "Delivery exceptions",
+  Organisation: "Organisation settings",
 };
 function Stat({
   icon,
@@ -62,6 +74,10 @@ function Stat({
 function App() {
   const [key, setKey] = useState("");
   const [entry, setEntry] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [demo, setDemo] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
   const [data, setData] = useState<Overview>();
   const [tab, setTab] = useState<Tab>("Overview");
   const [selected, setSelected] = useState<string>();
@@ -88,8 +104,16 @@ function App() {
         setError("");
       }
     } catch (e) {
-      if (token === generation.current)
-        setError(e instanceof Error ? e.message : "Connection failed");
+      if (token === generation.current) {
+        if (e instanceof RequestError && e.status === 401) {
+          generation.current++;
+          setKey("");
+          setData(undefined);
+          setSelected(undefined);
+          setBusy(false);
+          setError("Session expired. Sign in again.");
+        } else setError(e instanceof Error ? e.message : "Connection failed");
+      }
     } finally {
       inFlight.current = false;
       if (token === generation.current) setBusy(false);
@@ -104,6 +128,11 @@ function App() {
     return () => window.clearInterval(timer);
   }, [key, refresh]);
   function signOut() {
+    if (key.startsWith("lm_"))
+      void identityRequest("/v1/auth/logout", key).catch(() => {});
+    setPassword("");
+    setEmail("");
+    setChangingPassword(false);
     generation.current++;
     setKey("");
     setEntry("");
@@ -119,11 +148,24 @@ function App() {
     setBusy(true);
     setError("");
     try {
-      const credential = entry.trim();
+      let credential = entry.trim();
+      if (!demo) {
+        const session = await identityRequest("/v1/auth/login", "", {
+          email,
+          password,
+        });
+        credential = session.token;
+        if (session.role !== "dispatch") {
+          await identityRequest("/v1/auth/logout", credential);
+          throw new Error("Open the role console for this account.");
+        }
+      }
       const next: Overview = await request(credential, "/overview");
       generation.current++;
       setKey(credential);
       setEntry("");
+      setPassword("");
+      setEmail("");
       setData(next);
       setUpdated(Date.now());
     } catch (e) {
@@ -147,20 +189,42 @@ function App() {
         <div className="login-card">
           <div className="eyebrow">Dispatcher workspace</div>
           <h1>Operations sign in</h1>
-          <p>
-            Use your depot’s dispatch key to view routes and manage the order
-            queue.
-          </p>
+          <p>Sign in to view routes and manage your depot’s order queue.</p>
           <form onSubmit={login}>
-            <label htmlFor="credential">Dispatch key</label>
-            <input
-              id="credential"
-              type="password"
-              autoComplete="off"
-              required
-              value={entry}
-              onChange={(e) => setEntry(e.target.value)}
-            />
+            {demo ? (
+              <>
+                <label htmlFor="credential">Dispatch key</label>
+                <input
+                  id="credential"
+                  type="password"
+                  autoComplete="off"
+                  required
+                  value={entry}
+                  onChange={(e) => setEntry(e.target.value)}
+                />
+              </>
+            ) : (
+              <>
+                <label htmlFor="email">Email</label>
+                <input
+                  id="email"
+                  type="email"
+                  autoComplete="username"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+                <label htmlFor="password">Password</label>
+                <input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </>
+            )}
             {error && (
               <p role="alert" className="error">
                 {error}
@@ -169,9 +233,18 @@ function App() {
             <button className="primary" disabled={busy}>
               {busy ? "Signing in…" : "Sign in"} <Icon name="arrow" size={17} />
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDemo(!demo);
+                setError("");
+              }}
+            >
+              {demo ? "Use email" : "Use demo key"}
+            </button>
           </form>
           <p className="note">
-            Local demo · Keys remain in this tab until sign out or refresh.
+            Your session stays in this tab until sign-out or refresh.
           </p>
           <a href="/console">
             Open customer, driver, warehouse or Care console →
@@ -218,7 +291,12 @@ function App() {
         </div>
         <div className="side-label">Workspace</div>
         <nav aria-label="Workspace">
-          {tabs.map((t) => (
+          {[
+            ...tabs,
+            ...(data.can_manage
+              ? [{ name: "Organisation" as Tab, icon: "warehouse" }]
+              : []),
+          ].map((t) => (
             <button
               key={t.name}
               className={tab === t.name ? "chosen" : ""}
@@ -233,13 +311,18 @@ function App() {
           ))}
         </nav>
         <div className="side-bottom">
-          <small>DEMO DEPOT</small>
+          <small>ORGANISATION</small>
           <b>
-            <Icon name="pin" size={16} /> Münster
+            <Icon name="pin" size={16} /> {data.organisation}
           </b>
           <a href="/console">
             Role console <Icon name="arrow" size={15} />
           </a>
+          {key.startsWith("lm_") && (
+            <button onClick={() => setChangingPassword(true)}>
+              Change password
+            </button>
+          )}
           <button onClick={signOut}>
             <Icon name="logout" size={17} /> Sign out
           </button>
@@ -256,7 +339,7 @@ function App() {
         </div>
         <div className="page-title">
           <div>
-            <div className="eyebrow">Münster · Dispatch</div>
+            <div className="eyebrow">{data.organisation} · Dispatch</div>
             <h1>{titles[tab]}</h1>
           </div>
           <div className="toolbar">
@@ -421,7 +504,10 @@ function App() {
             </section>
           </>
         )}
-        {tab !== "Overview" && (
+        {tab === "Organisation" && data.can_manage && (
+          <Organisation token={key} />
+        )}
+        {tab !== "Overview" && tab !== "Organisation" && (
           <section className="panel">
             <div className="panel-head">
               <div>
@@ -481,15 +567,20 @@ function App() {
             </div>
           </section>
         )}
+        {changingPassword && (
+          <PasswordDialog
+            token={key}
+            onClose={() => setChangingPassword(false)}
+            onChanged={signOut}
+          />
+        )}
         {selectedOrder && (
           <OrderDetail
             order={selectedOrder}
             onClose={() => setSelected(undefined)}
           />
         )}
-        <footer>
-          LastMile Operations · Synthetic depot data · Refreshes every 5 seconds
-        </footer>
+        <footer>LastMile Operations · Refreshes every 5 seconds</footer>
       </main>
     </div>
   );

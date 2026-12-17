@@ -14,6 +14,7 @@ with sync_playwright() as pw:
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.goto(base + "/ops")
+    page.get_by_role("button", name="Use demo key").click()
     page.get_by_label("Dispatch key").fill(keys["customer-1"])
     page.get_by_role("button", name="Sign in").click()
     page.get_by_role("alert").wait_for()

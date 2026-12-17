@@ -38,6 +38,15 @@ jobs:
       - run: uv run --group browser python scripts/incident_smoke.py
       - run: docker compose exec -T api python -m dispatch_engine.demo_depot | uv run --group browser python scripts/console_smoke.py
       - run: docker compose exec -T api python -m dispatch_engine.demo_depot --seed | uv run --group browser python scripts/ops_smoke.py
+      - run: |
+          docker compose exec -T api python -c '
+          import json, secrets
+          from dispatch_engine.identity import create_organisation
+          email = "admin-" + secrets.token_hex(8) + "@example.test"
+          password = secrets.token_urlsafe(24)
+          create_organisation("Browser test", email, password)
+          print(json.dumps(dict(email=email, password=password, customer="customer-" + secrets.token_hex(8) + "@example.test", customer_password=secrets.token_urlsafe(24))))
+          ' | uv run --group browser python scripts/identity_smoke.py
       - run: uv run python scripts/fleet_experiment.py --scenarios 10 --seed 42
       - run: uv run python scripts/warehouse_experiment.py --days 10 --seed 42
       - run: uv run python scripts/fault_test.py --confirm-local --output /tmp/dispatch-faults.json

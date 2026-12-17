@@ -11,7 +11,7 @@ sudo docker compose -f docker-compose.yml -f compose.delivery-demo.yml up --buil
 sudo docker compose exec api python -m dispatch_engine.demo_depot --seed
 ```
 
-The second command creates a new, isolated depot with synthetic orders. Keep the printed keys private. Open [Operations](http://127.0.0.1:8000/ops) and sign in with the new dispatch key. Open [Role console](http://127.0.0.1:8000/console) in another tab to use the other keys. Each seed creates a separate depot. Existing orders are preserved.
+The second command creates a new, isolated depot with synthetic orders. Keep the printed keys private. Open [Operations](http://127.0.0.1:8000/ops), choose **Use demo key** and sign in with the new dispatch key. Open [Role console](http://127.0.0.1:8000/console) in another tab to use the other keys. Each seed creates a separate depot. Existing orders are preserved.
 
 Select a route marker or priority order to inspect its timeline. Filter routes by driver, zoom the map, review warehouse orders and run **Plan & assign**. Updates from other role tabs appear within five seconds. The map shows straight segments between synthetic zones and planned stop order. It has no live GPS, road geometry or traffic data. All times are shown in Berlin time.
 
@@ -29,4 +29,4 @@ Commit both the source and the generated `src/dispatch_engine/ops_dist` files. C
 
 ## Scope
 
-Order data comes from the existing depot API. The on-time percentage uses delivered orders and recorded completion times. The priority queue includes Care exceptions and orders within 15 minutes of the deadline, taking planned arrival plus two minutes of service into account. Vehicle workload shows crates on open stops, including exceptions. The dashboard cannot verify a driver's location or physical delivery. A real deployment needs managed identity, secure hosting, privacy controls, live integrations and operational validation.
+Order data comes from the existing depot API. The on-time percentage uses delivered orders and recorded completion times. The priority queue includes Care exceptions and orders within 15 minutes of the deadline, taking planned arrival plus two minutes of service into account. Vehicle workload shows crates on open stops, including exceptions. The dashboard cannot verify a driver's location or physical delivery. Individual accounts are available through [organisation access](organisation-access.md). A real deployment still needs secure hosting, privacy controls, live integrations and operational validation.

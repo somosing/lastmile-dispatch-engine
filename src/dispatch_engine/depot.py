@@ -62,10 +62,14 @@ def provision():
 
 
 def user(auth=Depends(HTTPBearer())):
-    with Session() as s:
+    from .identity import session_identity
+
+    with Session.begin() as s:
         a = s.get(Account, digest(auth.credentials))
-        if not a:
-            raise HTTPException(401, "Invalid depot key")
+        if a is None:
+            a = session_identity(s, auth.credentials)
+        if a is None:
+            raise HTTPException(401, "Invalid or expired credential")
         return a
 
 
@@ -264,7 +268,9 @@ def assign(a=Depends(user)):
         busy = {
             o["driver"] for o in rows.values() if o["state"] in ("assigned", "absent", "returning")
         }
-        free = [f"driver-{i}" for i in range(1, 4) if f"driver-{i}" not in busy]
+        from .identity import active_drivers
+
+        free = [driver for driver in active_drivers(s, a.depot) if driver not in busy]
         if not free or not jobs:
             raise HTTPException(409, "Need a free driver and packed orders")
         config = dict(vans=len(free), bays=2, shift_end=10800, load_setup=60, load_rate=45)
@@ -313,11 +319,18 @@ def day(seed: int = 42, vans: int = 3, a=Depends(user)):
 def overview(a=Depends(user)):
     require(a, "dispatch")
     from .warehouse import DEPOT
+    from .identity import Organisation, active_drivers, Identity
 
     with Session() as s:
         d = s.get(Depot, a.depot)
+        org = s.get(Organisation, a.depot)
         return dict(
-            board=view(d, a), depot=DEPOT, stops=STOPS, drivers=["driver-1", "driver-2", "driver-3"]
+            board=view(d, a),
+            depot=DEPOT,
+            stops=STOPS,
+            drivers=active_drivers(s, a.depot),
+            organisation=org.name if org else "Münster demo",
+            can_manage=isinstance(a, Identity) and a.admin,
         )
 
 

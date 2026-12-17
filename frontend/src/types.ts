@@ -33,6 +33,8 @@ export type Board = {
 };
 export type Point = [number, number];
 export type Overview = {
+  organisation: string;
+  can_manage: boolean;
   board: Board;
   depot: Point;
   stops: Point[];

@@ -25,6 +25,8 @@ async def correlation(request:Request,call_next):
             trace.set_attribute('http.status_code',response.status_code)
             trace.set_attribute('http.route',getattr(request.scope.get('route'),'path','unmatched'))
     response.headers['X-Correlation-ID']=request.state.correlation_id
+    if request.url.path.startswith(('/v1/auth/', '/v1/organisation/', '/v1/depot')):
+        response.headers['Cache-Control']='no-store'
     route=getattr(request.scope.get('route'),'path','unmatched')
     requests.labels(request.method,route,str(response.status_code)).inc(); latency.labels(route).observe(perf_counter()-start)
     return response
@@ -138,3 +140,6 @@ app.include_router(depot_router)
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 app.mount("/ops-assets", StaticFiles(directory=Path(__file__).parent / "ops_dist", check_dir=False), name="ops-assets")
+
+from .identity import router as identity_router
+app.include_router(identity_router)

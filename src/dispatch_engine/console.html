@@ -215,6 +215,9 @@
     #login input {
       width: 100%;
     }
+    [hidden] {
+      display: none !important;
+    }
     label {
       display: flex;
       flex-direction: column;
@@ -246,29 +249,66 @@
     <div class="flex spread">
       <strong>LastMile</strong>
       <nav id="nav"></nav>
-      <small id="user">Münster · Demo depot</small>
+      <small id="user">Role workspace</small>
     </div>
   </header>
   <main>
     <div id="error" role="alert"></div>
     <section id="login">
-      <small>MÜNSTER &nbsp; / &nbsp; DEMO DEPOT</small>
+      <small>ROLE WORKSPACE</small>
       <h1>Open your workspace</h1>
       <p>
         Use your depot key in this tab. Each role has its own view of the same
         orders.
       </p>
       <form id="auth">
-        <label
+        <label id="key-field"
           >Access key<input
             id="key"
             type="password"
             required
-            autocomplete="off" /></label
-        ><button class="primary">Sign in</button>
+            autocomplete="off"
+        /></label>
+        <label id="email-field" hidden
+          >Email<input id="email" type="email" autocomplete="username"
+        /></label>
+        <label id="password-field" hidden
+          >Password<input
+            id="password"
+            type="password"
+            autocomplete="current-password"
+        /></label>
+        <button class="primary">Sign in</button>
+        <button type="button" id="toggle-auth">Sign in with email</button>
       </form>
     </section>
     <div id="app"></div>
+    <dialog id="password-dialog">
+      <h2>Change password</h2>
+      <form id="change-password">
+        <label
+          >Current password<input
+            id="current-password"
+            type="password"
+            autocomplete="current-password"
+            required
+        /></label>
+        <label
+          >New password<input
+            id="new-password"
+            type="password"
+            autocomplete="new-password"
+            minlength="12"
+            maxlength="128"
+            required
+        /></label>
+        <button class="primary">Save and sign out</button>
+        <button type="button" onclick="$('password-dialog').close()">
+          Cancel
+        </button>
+        <small id="password-error" role="alert"></small>
+      </form>
+    </dialog>
   </main>
   <script>
     const $ = (id) => document.getElementById(id),
@@ -322,7 +362,7 @@
     }
     function nav() {
       $("login").hidden = true;
-      $("user").textContent = data.name + " · Münster";
+      $("user").textContent = data.name + " · " + data.role;
       $("nav").innerHTML =
         (data.role === "dispatch"
           ? '<a href="/ops" style="color:#b4edaf">Operations workspace</a>'
@@ -335,7 +375,10 @@
             (mode === "day" ? "active" : "") +
             '">Day simulation</button>'
           : "") +
-        '<button onclick="location.reload()">Sign out</button>';
+        (key.startsWith("lm_")
+          ? '<button onclick="openPassword()">Change password</button>'
+          : "") +
+        '<button onclick="signOut()">Sign out</button>';
     }
     function reloadBoard() {
       run(async () => {
@@ -344,12 +387,82 @@
         render();
       });
     }
+    let emailLogin = false;
+    $("toggle-auth").onclick = () => {
+      emailLogin = !emailLogin;
+      $("key-field").hidden = emailLogin;
+      $("email-field").hidden = $("password-field").hidden = !emailLogin;
+      $("key").required = !emailLogin;
+      $("email").required = $("password").required = emailLogin;
+      $("toggle-auth").textContent = emailLogin
+        ? "Use demo key"
+        : "Sign in with email";
+      $("error").textContent = "";
+    };
+    function openPassword() {
+      $("password-error").textContent = "";
+      $("change-password").reset();
+      $("password-dialog").showModal();
+    }
+    async function signOut() {
+      if (key.startsWith("lm_")) {
+        try {
+          await fetch("/v1/auth/logout", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + key },
+          });
+        } catch {}
+      }
+      location.reload();
+    }
+    $("change-password").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const r = await fetch("/v1/auth/password", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + key,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            current: $("current-password").value,
+            password: $("new-password").value,
+          }),
+        });
+        if (!r.ok) {
+          const x = await r.json();
+          throw Error(
+            typeof x.detail === "string" ? x.detail : "Password change failed",
+          );
+        }
+        await signOut();
+      } catch (e) {
+        $("password-error").textContent = e.message;
+      }
+    };
     $("auth").onsubmit = (e) => {
       e.preventDefault();
       run(async () => {
-        key = $("key").value.trim();
+        if (emailLogin) {
+          const r = await fetch("/v1/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              email: $("email").value,
+              password: $("password").value,
+            }),
+          });
+          const result = await r.json();
+          if (!r.ok)
+            throw Error(
+              typeof result.detail === "string"
+                ? result.detail
+                : "Sign in failed",
+            );
+          key = result.token;
+        } else key = $("key").value.trim();
         data = await api();
-        $("key").value = "";
+        $("key").value = $("password").value = "";
         render();
       });
     };
@@ -381,8 +494,12 @@
         )
         .sort((a, b) => Date.parse(a.due) - Date.parse(b.due));
       return `<section class="ops"><div class="flex spread"><h2>Fleet status</h2><strong>${ontime} / ${completed.length} delivered on time</strong></div>
-        <div class="grid">${[1, 2, 3]
-          .map((i) => {
+        <div class="grid">${[
+          ...new Set(orders.map((o) => o.driver).filter(Boolean)),
+        ]
+          .sort((a, b) => Number(a.split("-")[1]) - Number(b.split("-")[1]))
+          .map((driver) => {
+            const i = driver.split("-")[1];
             const jobs = active
               .filter((o) => o.driver === "driver-" + i)
               .sort((a, b) => a.position - b.position);
