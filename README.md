@@ -1,5 +1,7 @@
 # LastMile Dispatch Engine
 
+**Before upgrading an existing deployment**, read the [0010 maintenance procedure and production readiness review](docs/production-readiness.md).
+
 ## Kubernetes deployment
 
 [Deploy the API and workers with Helm](docs/deployment.md). The managed profile restricts legacy routes and protects operator endpoints. The chart needs external PostgreSQL, Redis and runtime secrets.

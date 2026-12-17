@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .storage import Base, Session
+from .order_store import has_open_stops
 
 router = APIRouter()
 ROLES = ("dispatch", "warehouse", "care", "driver", "customer")
@@ -109,7 +110,7 @@ def create_organisation(name, email, password, stock=180):
     email, password_hash = email_address(email), hash_password(password)
     try:
         with Session.begin() as s:
-            d = Depot(id=str(uuid4()), stock=stock, orders=[])
+            d = Depot(id=str(uuid4()), stock=stock)
             s.add(d)
             s.flush()
             s.add(Organisation(depot=d.id, name=name))
@@ -290,14 +291,7 @@ def set_status(member_id: str, body: MemberStatus, a=Depends(principal)):
             raise HTTPException(404, "Member unavailable")
         if member.id == a.id:
             raise HTTPException(409, "Cannot disable your own account")
-        if (
-            not body.active
-            and member.role == "driver"
-            and any(
-                o.get("driver") == member.name and o["state"] in ("assigned", "absent", "returning")
-                for o in d.orders
-            )
-        ):
+        if not body.active and member.role == "driver" and has_open_stops(d, member.name):
             raise HTTPException(409, "Resolve the driver's open stops first")
         if body.active and not member.active and member.role == "driver":
             drivers = active_drivers(s, a.depot)

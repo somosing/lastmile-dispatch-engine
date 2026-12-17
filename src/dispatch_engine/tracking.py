@@ -9,6 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from .depot import Depot, require, user
 from .storage import Base, Session
+from .order_store import has_open_stops
 
 router = APIRouter()
 FRESH_SECONDS = 120
@@ -32,13 +33,6 @@ class Location(BaseModel):
     accuracy: float = Field(ge=0, le=10000, allow_inf_nan=False)
 
 
-def has_work(depot, name):
-    return any(
-        o.get("driver") == name and o["state"] in ("assigned", "absent", "returning")
-        for o in depot.orders
-    )
-
-
 def purge(s, stamp):
     s.execute(delete(Position).where(Position.received < stamp - RETENTION_SECONDS))
 
@@ -49,7 +43,7 @@ def report(body: Location, a=Depends(user)):
     stamp = int(time())
     with Session.begin() as s:
         depot = s.get(Depot, a.depot, with_for_update=True)
-        if not has_work(depot, a.name):
+        if not has_open_stops(depot, a.name):
             raise HTTPException(409, "No active delivery assignment")
         row = s.get(Position, (a.depot, a.name))
         if row and stamp - row.received < 5:

@@ -52,11 +52,11 @@ Searching every position includes both alternatives by construction. The gain ov
 
 ## Architecture and limits
 
-Each browser calls FastAPI with its own bearer key. The server resolves the depot, identity and role from a hashed credential and filters reads and updates. PostgreSQL serializes changes to one depot record. Each order has its own version and event list. Repeating a customer request with the same key and payload does not reserve stock twice. The console uses the existing fleet algorithm synchronously. The separate asynchronous dispatch service still uses Redis and Celery.
+Each browser calls FastAPI with its own bearer key. The server resolves the depot, identity and role from a hashed credential and filters reads and updates. PostgreSQL serializes changes using the depot lock and persists individual order and event rows. Each order has its own version and event list. Repeating a customer request with the same key and payload does not reserve stock twice. The console uses the existing fleet algorithm synchronously. The separate asynchronous dispatch service still uses Redis and Celery.
 
 The earlier simulation boards are separate datasets. This console uses role-specific views over its own shared state. The warehouse confirms picking manually. Dispatch considers up to 30 packed orders and free drivers per call. Active loads reserve their bay across dispatch calls. Drivers become available once all their stops are delivered or returned. This simplifies return travel and ignores breaks. On installations upgraded from older versions, existing trips without booking times have no bay reservation. Addresses are five sample zones. There are no payments, GPS or customer notifications outside the console.
 
-This is a local portfolio demo. Priorities before a real pilot include managed identities and credential expiry, protected network access for all routes, separate indexed order and event tables, shift and return-to-depot tracking, delivery confirmations, monitoring and retention policies. Never expose the local stack or demo credentials to the internet.
+This is a local portfolio demo. Priorities before a real pilot include managed identities and credential expiry, protected network access for all routes, shift and return-to-depot tracking, delivery confirmations, monitoring and retention policies. Never expose the local stack or demo credentials to the internet.
 
 ## Staffing experiment
 

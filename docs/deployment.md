@@ -1,5 +1,7 @@
 # Kubernetes deployment
 
+**Upgrade 0010 requires downtime.** Follow the [maintenance procedure](production-readiness.md) before invoking Helm.
+
 The Helm chart deploys the API, Celery worker, outbox relay and an Alembic migration job. It expects an existing PostgreSQL database and Redis service. It does not create cloud infrastructure or provision credentials.
 
 ## Before installation

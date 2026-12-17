@@ -40,6 +40,13 @@ def smoke():
         admin.get_by_role("button", name="Sign in").click()
         admin.get_by_role("heading", name="Operations overview").wait_for()
         admin.get_by_role("button", name="Organisation", exact=True).click()
+        admin.get_by_role("combobox", name="Role").select_option("driver")
+        driver = "driver-" + info["customer"]
+        admin.get_by_label("Email", exact=True).fill(driver)
+        admin.get_by_label("Initial password").fill(token_urlsafe(24))
+        admin.get_by_role("button", name="Create member").click()
+        admin.get_by_text(driver, exact=True).wait_for()
+        admin.get_by_role("combobox", name="Role").select_option("customer")
         admin.get_by_label("Email", exact=True).fill(info["customer"])
         admin.get_by_label("Initial password").fill(info["customer_password"])
         admin.get_by_role("button", name="Create member").click()

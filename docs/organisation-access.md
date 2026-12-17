@@ -9,7 +9,7 @@ sudo docker compose exec api python -m dispatch_engine.create_organisation \
 
 Enter and confirm a password of 12–128 characters at the hidden prompt. Open [Operations](http://127.0.0.1:8000/ops) and sign in with that email and password. In **Organisation**, create individual customer, driver, warehouse, Care and dispatch accounts. Share initial passwords through a trusted channel. Members can change their passwords in the role console or dispatcher workspace.
 
-Open the [Role console](http://127.0.0.1:8000/console) in a separate tab. Choose **Sign in with email** for each member. Customer orders and driver assignments are restricted to the signed-in member. Administrators can disable or re-enable members and reset passwords. A driver with open stops must finish or resolve those stops before deactivation. A depot supports up to six active drivers.
+Open the [Role console](http://127.0.0.1:8000/console) in a separate tab. Choose **Sign in with email** for each member. Customer orders and driver assignments are restricted to the signed-in member. Administrators can disable or re-enable members and reset passwords. A driver with open stops must finish or resolve those stops before deactivation. A depot supports up to six active drivers. Create a driver before accepting orders. Checkout checks capacity for individual accounts.
 
 ## Access controls
 

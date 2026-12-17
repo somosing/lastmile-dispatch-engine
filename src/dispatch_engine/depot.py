@@ -10,7 +10,7 @@ from uuid import uuid4, UUID
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.security import HTTPBearer
-from sqlalchemy import ForeignKey, JSON, String
+from sqlalchemy import ForeignKey, String, select
 from sqlalchemy.orm import Mapped, mapped_column
 from pydantic import Field
 from .storage import Base, Session, now
@@ -18,6 +18,7 @@ from .delivery import Input
 from .fleet import plan
 from .retry import STOPS, insert_retry
 from .day import replay
+from .order_store import read_orders, persist, OrderRow
 
 router = APIRouter()
 
@@ -26,7 +27,7 @@ class Depot(Base):
     __tablename__ = "depots"
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     stock: Mapped[int]
-    orders: Mapped[list] = mapped_column(JSON)
+    next_order: Mapped[int] = mapped_column(default=1001, server_default="1001")
 
 
 class Account(Base):
@@ -44,7 +45,7 @@ def digest(key):
 def provision():
     keys = {}
     with Session.begin() as s:
-        d = Depot(id=str(uuid4()), stock=180, orders=[])
+        d = Depot(id=str(uuid4()), stock=180)
         s.add(d)
         s.flush()
         for role, n in [
@@ -66,6 +67,7 @@ def user(auth=Depends(HTTPBearer())):
 
     with Session.begin() as s:
         from .security import mode
+
         a = s.get(Account, digest(auth.credentials)) if mode() == "local" else None
         if a is None:
             a = session_identity(s, auth.credentials)
@@ -94,7 +96,7 @@ def record(o, state, a, stamp):
 
 def view(d, a):
     orders = []
-    for o in d.orders:
+    for o in read_orders(d, a):
         if not visible(o, a):
             continue
         row = {k: v for k, v in o.items() if k not in ("key", "customer")}
@@ -135,16 +137,20 @@ def order(body: Basket, a=Depends(user)):
     require(a, "customer")
     with Session.begin() as s:
         d = s.get(Depot, a.depot, with_for_update=True)
-        for o in d.orders:
-            if o["customer"] == a.name and o["key"] == str(body.key):
-                if (o["crates"], o["stop"]) != (body.crates, body.stop):
-                    raise HTTPException(409, "Order key reused")
-                return view(d, a)
+        existing = s.scalar(
+            select(OrderRow).where(
+                OrderRow.depot == d.id, OrderRow.customer == a.name, OrderRow.key == str(body.key)
+            )
+        )
+        if existing:
+            if (existing.details["crates"], existing.details["stop"]) != (body.crates, body.stop):
+                raise HTTPException(409, "Order key reused")
+            return view(d, a)
         if d.stock < body.crates:
             raise HTTPException(409, "Insufficient crates")
         stamp = now()
         o = dict(
-            ref=f"MS-{len(d.orders) + 1001}",
+            ref=f"MS-{d.next_order}",
             key=str(body.key),
             customer=a.name,
             stop=body.stop,
@@ -153,8 +159,14 @@ def order(body: Basket, a=Depends(user)):
             version=0,
             events=[],
         )
+        from .identity import Identity
+
+        if isinstance(a, Identity):
+            from .admission import check_capacity
+
+            check_capacity(d, o, stamp)
         record(o, "accepted", a, stamp)
-        d.orders = [*d.orders, o]
+        persist(d, [o])
         d.stock -= body.crates
         return view(d, a)
 
@@ -185,7 +197,8 @@ def change(ref: str, body: Change, a=Depends(user)):
     require(a, role)
     with Session.begin() as s:
         d = s.get(Depot, a.depot, with_for_update=True)
-        rows = [dict(o) for o in d.orders]
+        rows = read_orders(d)
+        versions = {r["ref"]: r["version"] for r in rows}
         o = next((x for x in rows if x["ref"] == ref and visible(x, a)), None)
         if not o:
             raise HTTPException(404, "Order unavailable")
@@ -252,7 +265,7 @@ def change(ref: str, body: Change, a=Depends(user)):
         if state in ("cancelled", "returned"):
             d.stock += o["crates"]
         record(o, state, a, stamp)
-        d.orders = rows
+        persist(d, [r for r in rows if r["version"] != versions[r["ref"]]])
         if o.get("driver") and not any(
             x.get("driver") == o["driver"] and x["state"] in ("assigned", "absent", "returning")
             for x in rows
@@ -276,7 +289,7 @@ def assign(a=Depends(user), options: PlanOptions | None = None):
     with Session.begin() as s:
         d = s.get(Depot, a.depot, with_for_update=True)
         stamp = now()
-        rows = {o["ref"]: dict(o) for o in d.orders}
+        rows = {o["ref"]: dict(o) for o in read_orders(d, active=True)}
         jobs = []
         for o in rows.values():
             if o["state"] == "packed":
@@ -344,7 +357,7 @@ def assign(a=Depends(user), options: PlanOptions | None = None):
                     eta=(stamp + timedelta(seconds=stop["arrival"])).isoformat(),
                 )
                 record(o, "assigned", a, stamp)
-        d.orders = list(rows.values())
+        persist(d, [rows[stop["ref"]] for route in result["routes"] for stop in route["stops"]])
         return view(d, a)
 
 
@@ -412,7 +425,11 @@ def route_geometry(driver: str, a=Depends(user)):
         with Session() as s:
             d = s.get(Depot, a.depot)
             rows = sorted(
-                (o for o in d.orders if o.get("driver") == driver and o["state"] == "assigned"),
+                (
+                    o
+                    for o in read_orders(d, active=True)
+                    if o.get("driver") == driver and o["state"] == "assigned"
+                ),
                 key=lambda o: o["position"],
             )
             if not rows:

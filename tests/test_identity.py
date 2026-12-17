@@ -144,3 +144,48 @@ def test_managed_organisation_login(env, monkeypatch):
     identity.create_organisation("Managed depot", "admin@managed.test", "a long test password")
     token = login("admin@managed.test")
     assert req("GET", "/v1/depot/overview", token)["can_manage"]
+
+
+def test_checkout_capacity_and_retry(env, monkeypatch):
+    req, login, sessions = env
+    tenant = identity.create_organisation("Depot", "admin@depot.test", PASSWORD)
+    admin = login("admin@depot.test")
+
+    def add(role):
+        req(
+            "POST",
+            "/v1/organisation/members",
+            admin,
+            dict(email=role + "@depot.test", password=PASSWORD, role=role),
+            201,
+        )
+
+    add("customer")
+    customer = login("customer@depot.test")
+    body = dict(key=str(uuid4()), crates=12, stop=1)
+
+    def place(payload, status):
+        return req("POST", "/v1/depot/orders", customer, payload, status)
+
+    place(body, 409)
+    add("driver")
+    from dispatch_engine import admission
+    from dispatch_engine.routing import RoutingError
+
+    with monkeypatch.context() as m:
+
+        def fail(_):
+            raise RoutingError("Unavailable")
+
+        m.setattr(admission, "depot_config", fail)
+        place(body, 503)
+    assert req("GET", "/v1/depot", admin)["stock"] == 180
+    assert place(body, 200) == place(body, 200)
+    place(dict(body, key=str(uuid4())), 409)
+    assert req("GET", "/v1/depot", admin)["stock"] == 168
+    req("POST", "/v1/depot/orders/MS-1001", customer, dict(action="cancel", version=1))
+    assert place(dict(body, key=str(uuid4())), 200)["orders"][-1]["ref"] == "MS-1002"
+    from dispatch_engine.order_store import OrderEvent
+
+    with sessions() as s:
+        assert s.query(OrderEvent).filter_by(depot=tenant).count() == 3
