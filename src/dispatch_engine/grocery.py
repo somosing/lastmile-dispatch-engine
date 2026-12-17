@@ -14,12 +14,51 @@ from pydantic import Field
 from . import depot
 from .storage import Base, now
 from .delivery import Input
-from .order_store import OrderRow, persist
+from .order_store import OrderEvent, OrderRow, persist
 from .admission import check_capacity
 
 router = APIRouter()
 # Illustrative service area. Route estimates use the selected postcode's zone centre.
 ZONES = {"48143": 1, "48147": 2, "48155": 3, "48151": 4, "48153": 5}
+
+
+class Scan(Input):
+    version: int = Field(ge=1, strict=True)
+    sku: str = Field(pattern=r"^[A-Z0-9_-]{1,32}$")
+    action: Literal["add", "remove"] = "add"
+
+
+@router.post("/v1/depot/orders/{ref}/scan")
+def scan_unit(ref: str, body: Scan, a=Depends(depot.user)):
+    """Count one sellable pack. Checkout already reserved the stock."""
+    depot.require(a, "warehouse")
+    with depot.Session.begin() as s:
+        # Match the lock order of packing and returns. Read only the target order.
+        s.get(depot.Depot, a.depot, with_for_update=True)
+        row = s.get(OrderRow, (a.depot, ref), with_for_update=True)
+        if not row:
+            raise HTTPException(404, "Order unavailable")
+        if row.version != body.version or row.state != "picking":
+            raise HTTPException(409, "Order changed. Refresh and verify counts.")
+        required = {i["sku"]: i["qty"] for i in row.details.get("items", [])}
+        if body.sku not in required:
+            raise HTTPException(409, "SKU does not belong to this order")
+        picked = dict(row.details.get("picked", {}))
+        delta = 1 if body.action == "add" else -1
+        count = picked.get(body.sku, 0) + delta
+        if not 0 <= count <= required[body.sku]:
+            raise HTTPException(409, "Quantity outside the order limits")
+        if count:
+            picked[body.sku] = count
+        else:
+            del picked[body.sku]
+        row.details = dict(row.details, picked=picked)
+        row.version += 1
+        event = dict(
+            state=row.state, actor=a.name, at=now().isoformat(), scan=body.sku, delta=delta
+        )
+        s.add(OrderEvent(depot=a.depot, ref=ref, version=row.version, event=event))
+        return dict(version=row.version, picked=picked)
 
 
 class Product(Base):

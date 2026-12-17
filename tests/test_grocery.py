@@ -48,16 +48,18 @@ def test_grocery_return(call):
     b = populate(call)
     call("customer-1", "/checkout", b)
     path = "/orders/MS-1001"
-    for v, act in enumerate(["pick", "pack"], 1):
-        call("warehouse-1", path, dict(action=act, version=v))
+    call("warehouse-1", path, dict(action="pick", version=1))
+    for v, sku in enumerate(["W01", "B01", "B01"], 2):
+        call("warehouse-1", path + "/scan", dict(sku=sku, version=v))
+    call("warehouse-1", path, dict(action="pack", version=5))
     call("dispatch-1", "/dispatch", {})
     assert call("driver-1")["orders"][0]["address"].startswith("Testweg")
-    call("driver-1", path, dict(action="absent", version=4))
+    call("driver-1", path, dict(action="absent", version=7))
     assert "address" not in call("driver-1")["orders"][0]
-    call("care-1", path, dict(action="return", version=5))
+    call("care-1", path, dict(action="return", version=8))
     assert stock(call)["W01"] == 34
-    call("warehouse-1", path, dict(action="restock", version=6))
-    call("warehouse-1", path, dict(action="restock", version=6), 409)
+    call("warehouse-1", path, dict(action="restock", version=9))
+    call("warehouse-1", path, dict(action="restock", version=9), 409)
     assert stock(call)["W01"] == 34
     req = dict(key=str(uuid4()), sku="W01", qty=1, reason="release")
     call("customer-1", "/inventory", req, 403)
@@ -65,3 +67,28 @@ def test_grocery_return(call):
         assert call("warehouse-1", "/inventory", req) == dict(available=35, held=0)
     call("warehouse-1", "/inventory", dict(req, key=str(uuid4())), 409)
     call("warehouse-1", "/inventory", dict(req, reason="damage"), 409)
+
+
+def test_pick_verification(call):
+    call("customer-1", "/checkout", populate(call))
+    path = "/orders/MS-1001"
+    scan = path + "/scan"
+    req = dict(version=2, sku="W01")
+    call("warehouse-1", scan, dict(req, version=1), 409)
+    call("warehouse-1", path, dict(action="pick", version=1))
+    for role in ["customer-1", "dispatch-1", "care-1", "driver-1"]:
+        call(role, scan, req, 403)
+    call("warehouse-1", scan, dict(req, sku="W02"), 409)
+    call("warehouse-1", scan, dict(req, action="remove"), 409)
+    assert call("warehouse-1", scan, req) == dict(version=3, picked={"W01": 1})
+    call("warehouse-1", scan, req, 409)
+    call("warehouse-1", scan, dict(req, version=3), 409)
+    call("warehouse-1", path, dict(action="pack", version=3), 409)
+    order = call("warehouse-1")["orders"][0]
+    assert order["picked"] == {"W01": 1}
+    assert order["events"][-1]["scan"] == "W01"
+    for role in ["care-1", "customer-1"]:
+        public = call(role)["orders"][0]
+        assert "picked" not in public and len(public["events"]) == 2
+    assert not call("warehouse-1", scan, dict(req, action="remove", version=3))["picked"]
+    assert stock(call)["W01"] == 34

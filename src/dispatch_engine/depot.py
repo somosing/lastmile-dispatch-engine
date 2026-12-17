@@ -100,12 +100,15 @@ def view(d, a):
         if not visible(o, a):
             continue
         row = {k: v for k, v in o.items() if k not in ("key", "customer")}
+        if a.role not in ("dispatch", "warehouse"):
+            row.pop("picked", None)
+            row["events"] = [e for e in o["events"] if "scan" not in e]
         if a.role not in ("dispatch", "warehouse", "driver"):
             for field in ("bay", "load_start", "depart"):
                 row.pop(field, None)
         if a.role == "customer":
             row.pop("driver", None)
-            row["events"] = [dict(state=e["state"], at=e["at"]) for e in o["events"]]
+            row["events"] = [dict(state=e["state"], at=e["at"]) for e in row["events"]]
         if a.role != "customer" and not (a.role == "driver" and o["state"] == "assigned"):
             row.pop("address", None)
         orders.append(row)
@@ -210,6 +213,10 @@ def change(ref: str, body: Change, a=Depends(user)):
         if o["version"] != body.version or o["state"] != expected:
             raise HTTPException(409, "Order changed. Refresh.")
         stamp = now()
+        if body.action == "pack" and "items" in o:
+            required = {i["sku"]: i["qty"] for i in o["items"]}
+            if o.get("picked", {}) != required:
+                raise HTTPException(409, "Verify every unit before packing")
         if role in ("driver", "care"):
             active = sorted(
                 [x for x in rows if x.get("driver") == o["driver"] and x["state"] == "assigned"],

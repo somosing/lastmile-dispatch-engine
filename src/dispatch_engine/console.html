@@ -244,6 +244,55 @@
         padding: 12px;
       }
     }
+    #picker {
+      width: min(90vw, 540px);
+      border: 0;
+      border-radius: 20px;
+      color: #153932;
+    }
+    #picker::backdrop {
+      background: #0b292bb0;
+    }
+    #pick-controls {
+      border: none;
+      padding: 0;
+      min-width: 0;
+    }
+    #pick-progress {
+      width: 100%;
+      accent-color: #137455;
+    }
+    #pick-lines p {
+      padding: 12px 0;
+      margin: 0;
+      border-bottom: 1px solid #dfe9e6;
+      overflow-wrap: anywhere;
+    }
+    #pick-lines strong {
+      display: block;
+      color: #12654d;
+    }
+    #pick-lines button {
+      display: block;
+      margin-top: 6px;
+      padding: 5px 10px;
+    }
+    #scan-form {
+      display: flex;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+    #scan-form label {
+      flex: 1;
+      min-width: 120px;
+    }
+    #scan-note {
+      min-height: 1.5em;
+      font-weight: 600;
+    }
+    #picker button:disabled {
+      opacity: 0.45;
+    }
   </style>
   <header>
     <div class="flex spread">
@@ -284,6 +333,35 @@
       </form>
     </section>
     <div id="app"></div>
+    <dialog id="picker" aria-labelledby="pick-title">
+      <fieldset id="pick-controls">
+        <h2 id="pick-title"></h2>
+        <progress id="pick-progress" aria-label="Verified units"></progress>
+        <form id="scan-form">
+          <label
+            >Scan or type one pack SKU<input
+              id="code"
+              maxlength="32"
+              autocomplete="off"
+              required
+              placeholder="e.g. W01"
+          /></label>
+          <button class="primary">Add unit</button>
+        </form>
+        <div id="scan-note" role="status"></div>
+        <div id="pick-lines"></div>
+        <p class="flex spread">
+          <button onclick="picker.close()">Save &amp; close</button>
+          <button
+            id="finish"
+            class="primary"
+            onclick="submitPick(null, 'pack')"
+          >
+            Confirm packed
+          </button>
+        </p>
+      </fieldset>
+    </dialog>
     <dialog id="password-dialog">
       <h2>Change password</h2>
       <form id="change-password">
@@ -637,6 +715,89 @@
           });
         };
     }
+    let work;
+    const picker = $("picker");
+    function openPick(ref) {
+      work = data.orders.find((o) => o.ref === ref);
+      $("scan-note").textContent = "";
+      $("code").value = "";
+      picker.showModal();
+      counts();
+    }
+    function counts() {
+      const rows = $("pick-lines");
+      rows.replaceChildren();
+      let done = 0,
+        total = 0;
+      for (const i of work.items) {
+        const n = work.picked?.[i.sku] || 0;
+        done += n;
+        total += i.qty;
+        const line = document.createElement("p");
+        line.textContent = i.sku + " · " + i.name + " · " + i.pack;
+        const count = document.createElement("strong");
+        count.textContent = n + " / " + i.qty + (n === i.qty ? " ✓" : "");
+        line.prepend(count);
+        if (n) {
+          const undo = document.createElement("button");
+          undo.textContent = "Remove one";
+          undo.onclick = () => submitPick(i.sku, "remove");
+          line.append(undo);
+        }
+        rows.append(line);
+      }
+      $("pick-title").textContent =
+        work.ref + " · " + done + " of " + total + " units";
+      $("pick-progress").max = total;
+      $("pick-progress").value = done;
+      $("finish").disabled = done !== total;
+      $("code").focus();
+    }
+    $("scan-form").onsubmit = (e) => {
+      e.preventDefault();
+      submitPick($("code").value.trim().toUpperCase(), "add");
+    };
+    async function submitPick(sku, action) {
+      const lock = $("pick-controls");
+      if (lock.disabled) return;
+      lock.disabled = true;
+      $("scan-note").textContent = "Saving…";
+      $("code").value = "";
+      const path = "/orders/" + work.ref;
+      const version = work.version;
+      await run(async () => {
+        try {
+          if (action === "pack") {
+            data = await api(path, { version, action });
+            picker.close();
+            render();
+            return;
+          }
+          Object.assign(
+            work,
+            await api(path + "/scan", { sku, version, action }),
+          );
+          $("scan-note").textContent =
+            sku + (action === "add" ? " added" : " removed");
+        } catch (e) {
+          $("scan-note").textContent =
+            e.message + " · Check counts before continuing.";
+          data = await api();
+          const updated = data.orders.find((o) => o.ref === work.ref);
+          if (updated?.state !== "picking") {
+            picker.close();
+            $("error").textContent = "Order no longer in picking";
+          } else work = updated;
+          render();
+        }
+      });
+      lock.disabled = false;
+      if (picker.open) counts();
+    }
+    picker.oncancel = (e) => {
+      if ($("pick-controls").disabled) e.preventDefault();
+    };
+    picker.onclose = () => reloadBoard();
     function list() {
       const { role, orders } = data;
       let rows = orders.filter((o) => filter === "all" || o.state === filter);
@@ -701,9 +862,11 @@
                 (x) => x.state === "assigned" && x.position < o.position,
               )
                 ? "Finish earlier stops first"
-                : action
-                  ? btn(...action)
-                  : "") +
+                : role === "warehouse" && o.items && o.state === "picking"
+                  ? `<button class="primary" onclick="openPick('${o.ref}')">Verify items</button>`
+                  : action
+                    ? btn(...action)
+                    : "") +
               (role === "care" && action
                 ? btn("later", "Available in 15 min") +
                   btn("return", "Request return")
@@ -723,6 +886,9 @@
                     time(e.at) +
                     " · " +
                     e.state +
+                    (e.scan
+                      ? " · " + e.scan + " " + (e.delta === 1 ? "+1" : "−1")
+                      : "") +
                     (e.actor ? " · " + e.actor : "") +
                     "</p>",
                 )
@@ -745,7 +911,7 @@
       });
     }
     setInterval(() => {
-      if (data && mode === "orders" && !busy)
+      if (data && mode === "orders" && !busy && !picker.open)
         run(async () => {
           const next = await api();
           if (data.role === "dispatch")

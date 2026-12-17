@@ -5,6 +5,7 @@
 ## Grocery ordering
 
 [Set up the German storefront and SKU inventory](docs/groceries.md) for a mixed grocery and beverage order across five roles.
+[Verify each pack in the warehouse](docs/groceries.md#warehouse-verification) with printable SKU labels, saved counts and a server-side packing check.
 
 ## Kubernetes deployment
 
