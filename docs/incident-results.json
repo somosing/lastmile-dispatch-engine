@@ -1,0 +1,21 @@
+{
+  "seed": 42,
+  "results": {
+    "traffic": {
+      "scenarios": 100,
+      "affected": 1033,
+      "original_groups": 755,
+      "replanned": 930,
+      "changed_van": 366,
+      "unassigned": 103
+    },
+    "breakdown": {
+      "scenarios": 100,
+      "affected": 1038,
+      "original_groups": 762,
+      "replanned": 930,
+      "changed_van": 306,
+      "unassigned": 108
+    }
+  }
+}

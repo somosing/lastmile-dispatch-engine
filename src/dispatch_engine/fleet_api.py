@@ -17,7 +17,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from .delivery import ImportRun, Input, Principal, care_only, import_locked, principal
 from .domain import Route, Stop, evaluate
-from .fleet import plan, receive
+from .fleet import plan, receive, recover
 from .operations import Wave
 from .schemas import BatchInput
 from .storage import Base, Batch, Session, now
@@ -162,6 +162,7 @@ def publish(ident: UUID, body: PlanRequest, p: Principal = Depends(principal)):
                     id=tid,
                     status="planned",
                     wave_id=None,
+                    speed_kmh=b.config.get("speed_kmh", 25),
                     planning_ms=planning_ms,
                     policy=result.get("selected_policy", result["policy"]),
                 )
@@ -208,6 +209,7 @@ def release_trip(s, trip, orders, clock, config, principal):
         )
     model = BatchInput(
         depot=list(DEPOT),
+        speed_kmh=trip.get("speed_kmh", 25),
         orders=jobs,
         hard_deadlines=True,
         vehicles=[dict(id=van, grams=300000, crates=20, shift_end=config["shift_end"] - clock)],
@@ -278,5 +280,62 @@ def release(ident: UUID, body: Update, p: Principal = Depends(principal)):
             trip["wave_id"] = release_trip(s, trip, orders, b.clock, b.config, p)
             trip["status"] = "released"
         b.trips = trips
+        b.version += 1
+        return view(b)
+
+
+class Incident(Update):
+    kind: Literal["breakdown", "traffic"]
+    van: int = Field(default=1, ge=1, le=3)
+    minutes: int = Field(default=60, ge=1, le=240)
+    speed_kmh: int = Field(default=15, ge=5, le=25)
+    apply: bool = False
+
+
+@router.post("/v1/fleets/{ident}/incident")
+def incident(ident: UUID, body: Incident, p: Principal = Depends(principal)):
+    care_only(p)
+    with Session.begin() as s:
+        b = lookup(s, ident, body.version)
+        start = perf_counter()
+        try:
+            report, config, fixed = recover(
+                b.orders,
+                b.trips,
+                b.clock,
+                b.config,
+                body.kind,
+                body.van - 1,
+                body.minutes,
+                body.speed_kmh,
+            )
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        if not body.apply:
+            return report
+        elapsed = round((perf_counter() - start) * 1000, 3)
+        fixed_ids = {t["id"] for t in fixed}
+        orders = [dict(o) for o in b.orders]
+        by_ref = {o["ref"]: o for o in orders}
+        for o in orders:
+            if o.get("trip_id") and o["trip_id"] not in fixed_ids:
+                o["trip_id"] = None
+        trips = list(fixed)
+        for route in report["routes"]:
+            tid = str(uuid4())
+            trips.append(
+                dict(
+                    route,
+                    id=tid,
+                    status="planned",
+                    wave_id=None,
+                    policy="recovery",
+                    planning_ms=elapsed,
+                    speed_kmh=config.get("speed_kmh", 25),
+                )
+            )
+            for stop in route["stops"]:
+                by_ref[stop["ref"]]["trip_id"] = tid
+        b.config, b.orders, b.trips = config, orders, trips
         b.version += 1
         return view(b)

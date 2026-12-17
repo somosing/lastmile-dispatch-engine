@@ -1,5 +1,9 @@
 # LastMile Dispatch Engine
 
+## Disruption recovery
+
+[Try the fleet recovery demo](docs/disruptions.md) to compare keeping the original routes with reassignment after a van breakdown or simulated traffic slowdown. On the ten-order example, a 90-minute outage leaves seven orders feasible on their original vans. Replanning covers all ten.
+
 A production-oriented, event-driven Python service for last-mile grocery and beverage delivery planning. It turns a capacitated vehicle-routing model into a durable asynchronous API with optimization benchmarking, route visualization and operational telemetry. Independent portfolio project; no affiliation with or use of proprietary flaschenpost data.
 
 ## Multi-vehicle fleet planning

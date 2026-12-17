@@ -176,3 +176,61 @@ def test_adaptive_keeps_the_better_feasible_candidate():
         if adaptive["planned_orders"] == baseline["planned_orders"]:
             assert adaptive["distance_m"] <= baseline["distance_m"]
         assert_schedule(adaptive, rows, CONFIG)
+
+
+def test_breakdown_preview_apply_and_replay(client):
+    board = client.post("/v1/fleets", headers=CARE, json=dict(vans=2)).json()
+    path = "/v1/fleets/" + board["id"]
+    for endpoint, body in [("intake", dict(orders=[order("A")])), ("publish", {})]:
+        board = client.post(
+            path + "/" + endpoint, headers=CARE, json=dict(version=board["version"], **body)
+        ).json()
+    body = dict(version=board["version"], kind="breakdown", van=1, minutes=180)
+    url = path + "/incident"
+    assert client.post(url, headers=D1, json=body).status_code == 403
+    result = client.post(url, headers=CARE, json=body).json()
+    assert result["baseline"] == 0 and result["planned"] == 1 and result["reassigned"] == ["A"]
+    assert client.get(path, headers=CARE).json() == board
+    body["apply"] = True
+    updated = client.post(url, headers=CARE, json=body).json()
+    assert updated["trips"][0]["van"] == 1
+    assert updated["orders"][0]["due"] == board["orders"][0]["due"]
+    assert board["available"] == updated["available"]
+    assert client.post(url, headers=CARE, json=body).status_code == 409
+    assert updated["config"]["incidents"][0]["previous"] == board["trips"]
+
+
+def test_disruption_preserves_started_load_and_blocks_reuse():
+    from dispatch_engine.fleet import recover
+
+    rows, _ = receive([], 100, 0, CONFIG, [order("A"), order("B")])
+    trips = plan(rows, 0, CONFIG, [])["routes"]
+    for i, t in enumerate(trips):
+        t.update(id=str(i), status="planned")
+        rows[i]["trip_id"] = str(i)
+    clock = trips[0]["load_start"]
+    report, config, fixed = recover(rows, trips, clock, CONFIG, "breakdown", 1, 180, 15)
+    assert fixed == [trips[0]]
+    assert all(t["van"] == 0 and t["load_start"] >= fixed[0]["return_at"] for t in report["routes"])
+    extra, _ = receive([], 100, clock, config, [order("C")])
+    assert all(t["van"] != 1 for t in plan(extra, clock, config, fixed)["routes"])
+    with pytest.raises(ValueError):
+        recover(rows, trips, clock, CONFIG, "breakdown", 0, 180, 15)
+
+
+def test_traffic_infeasible_and_no_stock_loss(client):
+    b = client.post("/v1/fleets", headers=CARE, json={}).json()
+    path = "/v1/fleets/" + b["id"]
+    for endpoint, body in [
+        ("intake", dict(orders=[order("A", 1, 5400, 52.0)])),
+        ("publish", {}),
+        ("incident", dict(kind="traffic", speed_kmh=5, apply=True)),
+    ]:
+        r = client.post(
+            path + "/" + endpoint, headers=CARE, json=dict(version=b["version"], **body)
+        )
+        assert r.status_code == 200, r.text
+        b = r.json()
+    assert not b["trips"] and b["available"] == 119
+    assert b["config"]["incidents"][0]["report"]["unassigned"] == ["A"]
+    assert b["orders"][0]["trip_id"] is None

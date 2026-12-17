@@ -319,6 +319,80 @@
         render();
       });
     }
+    function incidents() {
+      const history = board.config.incidents || [];
+      const pending = board.trips.filter(
+        (t) => t.status === "planned" && t.load_start > board.clock,
+      );
+      if (!pending.length && !history.length) return "";
+      let html =
+        "<section><h2>Disruption recovery</h2><p>Only trips that have not started loading can change. Published driver waves stay fixed.</p>";
+      for (const e of history) {
+        html +=
+          '<p class="route">' +
+          (e.kind === "traffic"
+            ? "Traffic · " + e.speed_kmh + " km/h"
+            : "Van " + (e.van + 1) + " unavailable until " + mins(e.until)) +
+          " · " +
+          e.report.planned +
+          " of " +
+          e.report.affected +
+          " scheduled · Unassigned " +
+          (e.report.unassigned.map(esc).join(", ") || "none") +
+          "</p>";
+      }
+      if (pending.length) {
+        const vans = [...new Set(pending.map((t) => t.van + 1))];
+        html +=
+          '<form id="incident"><label>Incident<select id="kind"><option value="breakdown">Van breakdown</option><option value="traffic">Traffic slowdown</option></select></label>' +
+          '<label id="vanLabel">Van<select id="broken">' +
+          vans.map((v) => "<option>" + v + "</option>").join("") +
+          "</select></label>" +
+          '<label id="delayLabel">Downtime (min)<input type="number" id="delay" min="1" max="240" required value="90"></label>' +
+          '<label id="speedLabel" style="display:none">Speed (km/h)<input type="number" id="speed" min="5" max="25" required value="15"></label>' +
+          '<button class="primary">Preview recovery</button></form><div id="impact"></div>';
+      }
+      return html + "</section>";
+    }
+    function bindIncident() {
+      const form = $("incident");
+      if (!form) return;
+      form.oninput = () => {
+        $("impact").innerHTML = "";
+        const breakdown = $("kind").value === "breakdown";
+        $("vanLabel").style.display = $("delayLabel").style.display = breakdown
+          ? "flex"
+          : "none";
+        $("speedLabel").style.display = breakdown ? "none" : "flex";
+        $("delay").disabled = !breakdown;
+        $("speed").disabled = breakdown;
+      };
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        run(async () => {
+          const body = {
+            kind: $("kind").value,
+            van: +$("broken").value,
+            minutes: +$("delay").value || 90,
+            speed_kmh: +$("speed").value || 15,
+            version: board.version,
+          };
+          const result = await api("/" + id + "/incident", body);
+          $("impact").innerHTML =
+            '<h3>Orders scheduled after disruption</h3><div class="grid">' +
+            metric("Original groups", result.baseline) +
+            metric("Recovery plan", result.planned) +
+            metric("Changed vans", result.reassigned.length) +
+            "</div><p>Needs review · " +
+            (result.unassigned.map(esc).join(", ") || "none") +
+            "</p>" +
+            result.routes.map(routeCard).join("") +
+            '<button id="applyRecovery" class="primary">Apply recovery</button>';
+          $("applyRecovery").onclick = () =>
+            run(() => update("incident", { ...body, apply: true }));
+        });
+      };
+    }
     function render() {
       if (!board) return;
       const pending = board.orders.filter(
@@ -331,7 +405,9 @@
         metric("Stock left", board.available) +
         metric("Unassigned", pending.length) +
         metric("Rejected", rejected.length) +
-        "</div><p>" + button("Refresh board", "refreshBoard()") + "</p>";
+        "</div><p>" +
+        button("Refresh board", "refreshBoard()") +
+        "</p>";
       html +=
         '<section><h2>Receive orders</h2><form id="intake"><label>Reference<input id="ref" required pattern="[A-Z0-9-]{1,24}" value="F-' +
         (board.orders.length + 1) +
@@ -365,7 +441,9 @@
           "</p>";
       }
       html +=
-        "</section><section><h2>Resource schedule</h2><small>Published and proposed bookings · red line shows current time</small>";
+        "</section>" +
+        incidents() +
+        "<section><h2>Resource schedule</h2><small>Published and proposed bookings · red line shows current time</small>";
       const displayTrips = [
         ...board.trips,
         ...(preview
@@ -453,6 +531,7 @@
           .join("") +
         "</tbody></table></div></section>";
       $("content").innerHTML = html;
+      bindIncident();
       $("intake").onsubmit = (e) => {
         e.preventDefault();
         receive([
