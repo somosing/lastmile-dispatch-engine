@@ -27,6 +27,7 @@ def call(tmp_path, monkeypatch):
             assert r.status_code == status, r.text
             return r.json()
 
+        request.keys = keys
         yield request
     engine.dispose()
 
@@ -73,3 +74,81 @@ def test_shift(vans):
     assert r["received"] == r["scheduled"] + r["rejected"] + r["unassigned"]
     assert sum(h["completed"] for h in r["hourly"]) == r["scheduled"]
     assert sum(h["received"] for h in r["hourly"]) == r["received"]
+
+
+def test_rotation(call):
+    from dispatch_engine.demo_depot import rotate
+
+    call("customer-1", "/orders", dict(key=str(uuid4()), stop=1, crates=5))
+    with pytest.raises(ValueError):
+        rotate(call.keys["driver-1"])
+    keys = rotate(call.keys["dispatch-1"])
+    assert len(keys) == 10
+    for name in keys:
+        call(name, status=401)
+    call("outside")
+    call.keys.update(keys)
+    assert call("customer-1")["orders"][0]["crates"] == 5
+
+
+def missed(call):
+    path = "/orders/MS-1001"
+    call("customer-1", "/orders", dict(key=str(uuid4()), stop=1, crates=5))
+    for version, action in enumerate(["pick", "pack"], 1):
+        call("warehouse-1", path, dict(version=version, action=action))
+    initial = call("dispatch-1", "/dispatch", {})["orders"][0]
+    call("driver-1", path, dict(action="absent", version=4))
+    return path, initial
+
+
+def test_impossible_retry_and_physical_return(call, monkeypatch):
+    from dispatch_engine import depot
+    from datetime import datetime, timedelta
+
+    path, o = missed(call)
+    monkeypatch.setattr(
+        depot, "now", lambda: datetime.fromisoformat(o["due"]) - timedelta(minutes=10)
+    )
+    call("care-1", path, dict(version=5, action="later"), 409)
+    call("care-1", path, dict(version=5, action="return"))
+    assert call("warehouse-1")["stock"] == 175
+    call("driver-1", path, dict(version=6, action="restock"), 403)
+    call("warehouse-1", path, dict(version=6, action="restock"))
+    call("warehouse-1", path, dict(version=6, action="restock"), 409)
+    assert call("warehouse-1")["stock"] == 180
+
+
+def test_retry_window(call):
+    path, o = missed(call)
+    call("care-1", path, dict(action="later", version=5))
+    job = call("customer-1")["orders"][0]
+    assert job["initial_eta"] == o["eta"] and job["due"] == o["due"]
+    assert job["eta"] >= job["ready_at"]
+    call("driver-1", path, dict(action="deliver", version=6), 409)
+
+
+def test_middle_insert_only():
+    from dispatch_engine.retry import insert_retry, itinerary
+    from datetime import datetime, timezone, timedelta
+
+    now = datetime.now(timezone.utc)
+    first, miss, last = [
+        dict(stop=1, due=(now + timedelta(minutes=m)).isoformat()) for m in (5, 17, 40)
+    ]
+    # Last stop is far enough that returning to zone one would be late.
+    last["stop"] = 4
+    assert not itinerary([miss, first, last], miss, 1, now, 15)
+    assert not itinerary([first, last, miss], miss, 1, now, 15)
+    assert insert_retry([first, last], miss, 1, now, 15)[2][1][0] is miss
+
+
+def test_bay_booking_carries_across_dispatch_calls(call):
+    for i in range(1, 4):
+        call(f"customer-{i}", "/orders", dict(key=str(uuid4()), stop=i, crates=12))
+        for v, action in enumerate(["pick", "pack"], 1):
+            call("warehouse-1", f"/orders/MS-100{i}", dict(action=action, version=v))
+        rows = call("dispatch-1", "/dispatch", {})["orders"]
+    assert rows[0]["bay"] != rows[1]["bay"]
+    previous = next(o for o in rows[:2] if o["bay"] == rows[2]["bay"])
+    assert rows[2]["load_start"] >= previous["depart"]
+    assert "bay" not in call("customer-1")["orders"][0]

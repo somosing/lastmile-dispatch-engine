@@ -1,6 +1,7 @@
 """Local role-based depot demo. Only synthetic stops, no personal data."""
 
 from datetime import datetime, timedelta
+from math import floor, ceil
 from hashlib import sha256
 from importlib.resources import files
 from secrets import token_urlsafe
@@ -15,10 +16,10 @@ from pydantic import Field
 from .storage import Base, Session, now
 from .delivery import Input
 from .fleet import plan
+from .retry import STOPS, insert_retry
 from .day import replay
 
 router = APIRouter()
-STOPS = [(51.965, 7.636), (51.973, 7.65), (51.957, 7.666), (51.948, 7.619), (51.953, 7.64)]
 
 
 class Depot(Base):
@@ -92,6 +93,9 @@ def view(d, a):
         if not visible(o, a):
             continue
         row = {k: v for k, v in o.items() if k not in ("key", "customer")}
+        if a.role not in ("dispatch", "warehouse", "driver"):
+            for field in ("bay", "load_start", "depart"):
+                row.pop(field, None)
         if a.role == "customer":
             row.pop("driver", None)
             row["events"] = [dict(state=e["state"], at=e["at"]) for e in o["events"]]
@@ -152,7 +156,9 @@ def order(body: Basket, a=Depends(user)):
 
 class Change(Input):
     version: int
-    action: Literal["pick", "pack", "deliver", "absent", "retry", "cancel"]
+    action: Literal[
+        "pick", "pack", "deliver", "absent", "retry", "later", "return", "restock", "cancel"
+    ]
 
 
 TRANSITIONS = {
@@ -160,6 +166,9 @@ TRANSITIONS = {
     "pack": ("warehouse", "picking", "packed"),
     "deliver": ("driver", "assigned", "delivered"),
     "absent": ("driver", "assigned", "absent"),
+    "later": ("care", "absent", "assigned"),
+    "return": ("care", "absent", "returning"),
+    "restock": ("warehouse", "returning", "returned"),
     "retry": ("care", "absent", "assigned"),
     "cancel": ("customer", "accepted", "cancelled"),
 }
@@ -177,9 +186,55 @@ def change(ref: str, body: Change, a=Depends(user)):
             raise HTTPException(404, "Order unavailable")
         if o["version"] != body.version or o["state"] != expected:
             raise HTTPException(409, "Order changed. Refresh.")
-        if state == "cancelled":
+        stamp = now()
+        if role in ("driver", "care"):
+            active = sorted(
+                [x for x in rows if x.get("driver") == o["driver"] and x["state"] == "assigned"],
+                key=lambda x: x["position"],
+            )
+            if (
+                role == "driver"
+                and o.get("ready_at")
+                and datetime.fromisoformat(o["ready_at"]) > stamp
+            ):
+                raise HTTPException(409, "Wait for the confirmed customer availability time")
+            if role == "driver" and active[0] is not o:
+                raise HTTPException(409, "Finish the first assigned stop before continuing")
+            if state == "assigned":
+                # The last reported stop is the best location available without GPS.
+                last = max(
+                    (
+                        x
+                        for x in rows
+                        if x.get("driver") == o["driver"]
+                        and x["state"] in ("absent", "delivered", "returning", "returned")
+                    ),
+                    key=lambda x: max(
+                        e["at"] for e in x["events"] if e["state"] in ("absent", "delivered")
+                    ),
+                )
+                wait = 15 if body.action == "later" else 0
+                o["ready_at"] = (stamp + timedelta(minutes=wait)).isoformat()
+                result = insert_retry(active, o, last["stop"], stamp, wait)
+                if not result:
+                    raise HTTPException(409, "Retry would miss a deadline. Arrange a depot return.")
+                for pos, (job, eta) in enumerate(result[2], 1):
+                    if "initial_eta" not in job:
+                        job["initial_eta"] = job["eta"]
+                    job.update(position=pos, eta=eta)
+                    if job is not o:
+                        record(job, "assigned", a, stamp)
+            if state in ("absent", "returning"):
+                if "initial_eta" not in o:
+                    o["initial_eta"] = o["eta"]
+                o.pop("eta", None)
+        if state == "returned" and any(
+            x.get("driver") == o["driver"] and x["state"] in ("assigned", "absent") for x in rows
+        ):
+            raise HTTPException(409, "Resolve remaining stops before confirming physical return")
+        if state in ("cancelled", "returned"):
             d.stock += o["crates"]
-        record(o, state, a, now())
+        record(o, state, a, stamp)
         d.orders = rows
         return view(d, a)
 
@@ -206,12 +261,28 @@ def assign(a=Depends(user)):
                         due=int((datetime.fromisoformat(o["due"]) - stamp).total_seconds()),
                     )
                 )
-        busy = {o["driver"] for o in rows.values() if o["state"] in ("assigned", "absent")}
+        busy = {
+            o["driver"] for o in rows.values() if o["state"] in ("assigned", "absent", "returning")
+        }
         free = [f"driver-{i}" for i in range(1, 4) if f"driver-{i}" not in busy]
         if not free or not jobs:
             raise HTTPException(409, "Need a free driver and packed orders")
         config = dict(vans=len(free), bays=2, shift_end=10800, load_setup=60, load_rate=45)
-        result = plan([j for j in jobs if j["due"] > 0][:30], 0, config, [])
+        # A booking is copied to each loaded order. Deduplicate by bay and interval.
+        config["booked_bays"] = {
+            (
+                o["bay"],
+                floor((datetime.fromisoformat(o["load_start"]) - stamp).total_seconds()),
+                ceil((datetime.fromisoformat(o["depart"]) - stamp).total_seconds()),
+            )
+            for o in rows.values()
+            if o.get("driver") in busy
+            and "bay" in o
+            and o["state"] in ("assigned", "absent", "returning")
+            and datetime.fromisoformat(o["depart"]) > stamp
+        }
+        pending = sorted((j for j in jobs if j["due"] > 0), key=lambda j: j["due"])
+        result = plan(pending[:30], 0, config, [])
         if not result["routes"]:
             raise HTTPException(409, "No feasible route. Check the original deadlines.")
         for route in result["routes"]:
@@ -219,6 +290,9 @@ def assign(a=Depends(user)):
                 o = rows[stop["ref"]]
                 o.update(
                     driver=free[route["van"]],
+                    bay=route["bay"],
+                    load_start=(stamp + timedelta(seconds=route["load_start"])).isoformat(),
+                    depart=(stamp + timedelta(seconds=route["depart"])).isoformat(),
                     position=i,
                     eta=(stamp + timedelta(seconds=stop["arrival"])).isoformat(),
                 )

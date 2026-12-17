@@ -76,6 +76,8 @@ def schedule(sequences, orders, clock, config, reserved, legs):
     for event in config.get("incidents", []):
         if event["kind"] == "breakdown":
             vans[event["van"]].append((event["at"], event["until"]))
+    for bay, start, end in config.get("booked_bays", []):
+        bays[bay].append((start, end))
     for trip in reserved:
         bays[trip["bay"]].append((trip["load_start"], trip["depart"]))
         vans[trip["van"]].append((trip["load_start"], trip["return_at"]))

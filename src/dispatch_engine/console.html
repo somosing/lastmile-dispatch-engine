@@ -130,6 +130,26 @@
       padding: 9px;
       border-radius: 8px;
     }
+    .ops {
+      background: #123d42;
+      color: white;
+    }
+    .ops article {
+      background: #205157;
+      border-color: #37656a;
+      padding: 14px;
+    }
+    .ops small {
+      color: #bde1da;
+    }
+    progress {
+      width: 100%;
+      height: 9px;
+      accent-color: #b4edaf;
+    }
+    .ops .grid {
+      grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    }
     .chart {
       display: flex;
       align-items: end;
@@ -195,7 +215,11 @@
     #login input {
       width: 100%;
     }
-    label {display:flex;flex-direction:column;gap:4px}
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
     #login label {
       flex: 1;
       min-width: 170px;
@@ -274,16 +298,20 @@
         cache: "no-store",
       });
       const x = await r.json();
+      if (r.status === 401 && data) {
+        location.reload();
+        throw Error("Sign in again");
+      }
       if (!r.ok)
         throw Error(
           typeof x.detail === "string" ? x.detail : "Check your entries",
         );
       return x;
     }
-    async function run(fn) {
+    async function run(fn, background = false) {
       if (busy) return;
       busy = true;
-      $("error").textContent = "";
+      if (!background) $("error").textContent = "";
       try {
         await fn();
       } catch (e) {
@@ -325,12 +353,45 @@
     const actions = {
       warehouse: {
         accepted: ["pick", "Start picking"],
+        returning: ["restock", "Confirm crates received"],
         picking: ["pack", "Confirm packed"],
       },
       care: { absent: ["retry", "Authorize retry"] },
       customer: { accepted: ["cancel", "Cancel order"] },
       driver: { assigned: ["deliver", "Delivered"] },
     };
+    function overview(orders) {
+      const completed = orders.filter((o) => o.state === "delivered");
+      const ontime = completed.filter(
+        (o) => Date.parse(o.events.at(-1).at) <= Date.parse(o.due),
+      ).length;
+      const active = orders.filter(
+        (o) => !["delivered", "cancelled", "returned"].includes(o.state),
+      );
+      const urgent = active
+        .filter(
+          (o) =>
+            o.state === "absent" ||
+            o.state === "returning" ||
+            Date.parse(o.due) - Math.max(Date.now(), Date.parse(o.eta) || 0) <=
+              15 * 60000,
+        )
+        .sort((a, b) => Date.parse(a.due) - Date.parse(b.due));
+      return `<section class="ops"><div class="flex spread"><h2>Fleet status</h2><strong>${ontime} / ${completed.length} delivered on time</strong></div>
+        <div class="grid">${[1, 2, 3]
+          .map((i) => {
+            const jobs = active
+              .filter((o) => o.driver === "driver-" + i)
+              .sort((a, b) => a.position - b.position);
+            const crates = jobs.reduce((sum, o) => sum + o.crates, 0);
+            return `<article><div class="flex spread"><strong>Van 0${i}</strong><span>${crates} / 20 crates</span></div>
+          <progress value="${crates}" max="20"></progress>
+          ${jobs.map((o) => `<p>${o.ref} · Z${o.stop} · ${o.state === "assigned" ? time(o.eta) : o.state}</p>`).join("") || "<small>Available</small>"}</article>`;
+          })
+          .join("")}</div></section>
+        <section><h2>Needs attention · ${urgent.length}</h2><small>Exceptions and orders with ≤15 min until deadline from now or planned arrival</small>
+        ${urgent.map((o) => `<p><button onclick="filter='${o.state}';render();$('list').scrollIntoView()">${o.ref} · ${o.state}</button> Due ${time(o.due)} · ${o.state === "absent" ? "Care decision" : o.state === "returning" ? "Await warehouse receipt" : "Check timing"}</p>`).join("")}</section>`;
+    }
     function render() {
       nav();
       const { role, orders } = data;
@@ -361,6 +422,9 @@
         "</div>";
       if (role === "dispatch")
         html +=
+          "<div id=overview>" +
+          overview(orders) +
+          "</div>" +
           '<section class="flex spread"><div><strong>' +
           n("packed") +
           ' packed</strong><small>Assign up to 30 packed orders to available drivers.</small></div><button class="primary" onclick="dispatchOrders()">Plan & assign</button></section>';
@@ -374,6 +438,8 @@
           "assigned",
           "absent",
           "delivered",
+          "returning",
+          "returned",
           "cancelled",
         ]
           .map(
@@ -435,10 +501,38 @@
               " crates · Due " +
               time(o.due) +
               (o.driver ? " · " + o.driver + " · Stop " + o.position : "") +
-              (o.eta ? " · Initial ETA " + time(o.eta) : "") +
+              (o.bay != null && o.state === "assigned"
+                ? " · Bay " +
+                  (o.bay + 1) +
+                  " · Load " +
+                  time(o.load_start) +
+                  "–" +
+                  time(o.depart)
+                : "") +
+              (o.eta ? " · ETA " + time(o.eta) : "") +
+              (o.initial_eta ? " · Original ETA " + time(o.initial_eta) : "") +
+              (o.ready_at && o.state === "assigned"
+                ? " · Available from " + time(o.ready_at)
+                : "") +
               '</p><div class="flex">' +
-              (action ? btn(...action) : "") +
-              (role === "driver" && action
+              (role === "driver" &&
+              action &&
+              orders.some(
+                (x) => x.state === "assigned" && x.position < o.position,
+              )
+                ? "Finish earlier stops first"
+                : action
+                  ? btn(...action)
+                  : "") +
+              (role === "care" && action
+                ? btn("later", "Available in 15 min") +
+                  btn("return", "Request return")
+                : "") +
+              (role === "driver" &&
+              action &&
+              !orders.some(
+                (x) => x.state === "assigned" && x.position < o.position,
+              )
                 ? btn("absent", "Customer absent")
                 : "") +
               "</div><details><summary>Order history</summary>" +
@@ -474,6 +568,8 @@
       if (data && mode === "orders" && !busy)
         run(async () => {
           const next = await api();
+          if (data.role === "dispatch")
+            $("overview").innerHTML = overview(next.orders);
           if (JSON.stringify(next) !== JSON.stringify(data)) {
             const b = $("basket") ? [$("zone").value, $("qty").value] : null;
             data = next;
@@ -483,7 +579,7 @@
               $("qty").value = b[1];
             }
           }
-        });
+        }, true);
     }, 5000);
     function simulate(vans = 3, seed = 42) {
       run(async () => {

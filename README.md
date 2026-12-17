@@ -1,5 +1,9 @@
 # LastMile Dispatch Engine
 
+## Recovering missed deliveries
+
+[Run the five-role depot exercise](docs/depot-console.md#missed-stop-exercise). A driver reports a missed stop. Care checks a new time, dispatch sees revised stops and warehouse staff reconcile returned stock. On [1,000 synthetic cases](docs/depot-console.md#paired-experiment), searching retry positions kept all deadlines feasible in 879 cases compared with 735 when always retrying last.
+
 ## Depot console and staffing simulation
 
 [Run the five-role demo](docs/depot-console.md) to follow one order from checkout through picking, dispatch and a failed delivery retry. Compare fleet sizes on 30 synthetic days.
